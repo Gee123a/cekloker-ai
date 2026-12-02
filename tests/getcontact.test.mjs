@@ -87,6 +87,7 @@ const fakeDb = (error = null) => {
   return {
     calls,
     from: (table) => ({
+      select: () => ({ eq: () => Promise.resolve({ data: [], error: null }) }),
       upsert: (row, opts) => {
         calls.push({ table, row, opts });
         return Promise.resolve({ error });
@@ -211,4 +212,14 @@ test('db: semua tag di-upsert ke getcontact_tags', async () => {
   const call = db.calls.find((c) => c.table === 'getcontact_tags');
   assert.equal(call.row.phone, '081277770098');
   assert.deepEqual(call.row.tags, raw);
+});
+
+test('nomor yang tagnya sudah tersimpan tidak di-lookup lagi', async () => {
+  process.env.GETCONTACT_DAILY_LIMIT = '50';
+  const never = async () => assert.fail('lookup ulang');
+  const stored = (data, error = null) => ({ from: () => ({ select: () => ({ eq: () => Promise.resolve({ data, error }) }) }) });
+  const r = await lookupFraud('081277770201', never, stored([{ tags: [{ tag: 'penipu' }] }]));
+  assert.equal(r.fraudTags, 1);
+  assert.equal(await lookupFraud('081277770202', never, stored(null, { message: 'down' })), null);
+  assert.equal((await lookupFraud('081277770099', never)).fraudTags, 1); // dari file lokal / cache
 });
