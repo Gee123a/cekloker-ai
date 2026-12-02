@@ -1,5 +1,6 @@
 import './globals.css';
 import Nav from '../components/Nav';
+import SwRegister from '../components/SwRegister';
 
 export const metadata = {
   title: 'CekLoker.ai — Cek apakah loker ini penipuan',
@@ -14,6 +15,7 @@ export default function RootLayout({ children }) {
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
       </head>
       <body>
+        <SwRegister />
         <Nav />
         <main>{children}</main>
         <footer className="ft">

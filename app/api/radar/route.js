@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseClient, loadSeedData, getRuntimeData } from '../../../lib/backend';
+import { normalizePhone } from '../../../lib/entities';
 
 const TYPE_MAP = {
   phone: 'Nomor',
@@ -13,6 +14,10 @@ const REVERSE_TYPE_MAP = {
   Rekening: 'bank_account',
   Perusahaan: 'company_name',
 };
+
+// Nama perusahaan sering dicatut penipu: status tampilan dilunakkan, data tersimpan tidak diubah
+const shownStatus = (entityType, status) =>
+  entityType === 'company_name' ? 'Nama dicatut / dilaporkan' : status;
 
 function shortenModus(modus) {
   if (!modus) return 'Penipuan loker';
@@ -28,7 +33,9 @@ function shortenModus(modus) {
 
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
-  const q = (searchParams.get('q') || '').trim().toLowerCase();
+  const rawQ = (searchParams.get('q') || '').trim().slice(0, 120).toLowerCase();
+  // '+62 812...' harus menemukan '0812...'
+  const q = /^[+\d\s-]+$/.test(rawQ) ? normalizePhone(rawQ) || rawQ : rawQ;
   const filter = searchParams.get('filter') || 'Semua';
   const limit = Math.min(Number(searchParams.get('limit') || 30), 100);
 
@@ -58,7 +65,8 @@ export async function GET(request) {
       const { data: blData, error: blErr } = await query;
       const { data: repData } = await supabase
         .from('fraud_reports')
-        .select('report_code, suspect_contact, suspect_payment_account, modus_category, reported_at, reporter_city')
+        .select('report_code, suspect_contact, suspect_payment_account, fake_company_name, modus_category, reported_at, reporter_city')
+        .eq('is_email_verified', true)
         .order('reported_at', { ascending: false })
         .limit(5);
 
@@ -67,16 +75,19 @@ export async function GET(request) {
         rows = blData.map((b) => [
           TYPE_MAP[b.entity_type] || 'Lainnya',
           b.display_label,
-          shortenModus(b.modus_category || 'Terindikasi di laporan korban'),
+          shortenModus(
+            b.modus_category ||
+              (b.highest_risk_status === 'Unverified Scan' ? 'Terdeteksi dari scan AI' : 'Terindikasi di laporan korban')
+          ),
           b.report_count,
           b.total_loss_idr,
-          b.highest_risk_status,
+          shownStatus(b.entity_type, b.highest_risk_status),
         ]);
       }
 
       if (repData && repData.length > 0) {
         feed = repData.map((r) => [
-          r.suspect_payment_account || r.suspect_contact,
+          [r.suspect_payment_account, r.suspect_contact, r.fake_company_name].find((v) => v && v !== '-'),
           `${shortenModus(r.modus_category)} · ${r.reporter_city || 'Indonesia'}`,
         ]);
       }
@@ -104,14 +115,14 @@ export async function GET(request) {
       shortenModus(b.modus_category),
       b.report_count,
       b.total_loss_idr,
-      b.highest_risk_status,
+      shownStatus(b.entity_type, b.highest_risk_status),
     ]);
   }
 
   if (feed.length === 0) {
     const allReports = [...runtimeReports, ...seedReports];
     feed = allReports.slice(0, 5).map((r, i) => [
-      r.suspect_payment_account || r.suspect_contact,
+      [r.suspect_payment_account, r.suspect_contact, r.fake_company_name].find((v) => v && v !== '-'),
       `${shortenModus(r.modus_category)} · ${r.reporter_city || 'Baru dilaporkan'}`,
     ]);
   }
