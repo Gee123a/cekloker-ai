@@ -1,21 +1,98 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { createClient } from '@supabase/supabase-js';
+import { useEffect, useRef, useState } from 'react';
 
 const STATUS = { reading: 'Reading', ready: 'Ready', saving: 'Saving', saved: 'Saved', imported: 'Already imported', error: 'Error' };
 const lines = (s) => s.split('\n').map((v) => v.trim()).filter(Boolean);
 
-async function send(method, file, meta) {
+async function send(supabase, method, file, meta) {
+  // token diambil ulang tiap request; getSession me-refresh bila kedaluwarsa
+  const { data: auth } = await supabase.auth.getSession();
+  const token = auth.session?.access_token;
+  if (!token) throw new Error('Signed out. Sign in again.');
   const body = new FormData();
   body.append('image', file);
   if (meta) body.append('meta', JSON.stringify(meta));
-  const res = await fetch('/api/admin/import', { method, body });
+  const res = await fetch('/api/admin/import', { method, body, headers: { Authorization: `Bearer ${token}` } });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
 }
 
 export default function ImportClient({ platforms, scamTypes }) {
+  const client = useRef(null);
+  const [email, setEmail] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  // Dibuat saat dipakai saja: CI build memakai env placeholder
+  const supabase = () =>
+    (client.current ||= createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY));
+
+  useEffect(() => {
+    try {
+      const { data } = supabase().auth.onAuthStateChange((_event, session) => setEmail(session?.user.email || ''));
+      return () => data.subscription.unsubscribe();
+    } catch {
+      setError('Sign-in is not configured on this server.');
+    }
+  }, []);
+
+  const signIn = async (e) => {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    setBusy(true);
+    setError('');
+    try {
+      const { error: failed } = await supabase().auth.signInWithPassword({
+        email: form.get('email'),
+        password: form.get('password'),
+      });
+      if (failed) setError(failed.message);
+    } catch {
+      setError('Sign-in failed.');
+    }
+    setBusy(false);
+  };
+
+  if (!email) {
+    return (
+      <div className="w sec" style={{ maxWidth: 440 }}>
+        {/* method="post": submit sebelum hydration tidak boleh menaruh password di URL / log Nginx */}
+        <form className="card fld" method="post" onSubmit={signIn}>
+          <h1 className="h2">Admin sign in</h1>
+          <div>
+            <label className="lbl" htmlFor="email">
+              Email
+            </label>
+            <input className="in" id="email" name="email" type="email" autoComplete="username" required />
+          </div>
+          <div>
+            <label className="lbl" htmlFor="password">
+              Password
+            </label>
+            <input className="in" id="password" name="password" type="password" autoComplete="current-password" required />
+          </div>
+          <button className="btn" disabled={busy}>
+            {busy ? 'Signing in…' : 'Sign in'}
+          </button>
+          {error && (
+            <p className="err" role="alert">
+              {error}
+            </p>
+          )}
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <Importer supabase={supabase()} email={email} platforms={platforms} scamTypes={scamTypes} />
+  );
+}
+
+function Importer({ supabase, email, platforms, scamTypes }) {
   const [rows, setRows] = useState([]);
   const [over, setOver] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -28,7 +105,7 @@ export default function ImportClient({ platforms, scamTypes }) {
 
   const read = async ({ id, file }) => {
     try {
-      const data = await send('POST', file);
+      const data = await send(supabase, 'POST', file);
       if (data.imported) return patch(id, { status: 'imported' });
       patch(id, {
         status: 'ready',
@@ -72,7 +149,7 @@ export default function ImportClient({ platforms, scamTypes }) {
     for (const r of batch) patch(r.id, { status: 'saving', error: '' });
     for (const r of batch) {
       try {
-        const data = await send('PUT', r.file, {
+        const data = await send(supabase, 'PUT', r.file, {
           label: r.label,
           platform: r.platform,
           text: r.text,
@@ -106,9 +183,15 @@ export default function ImportClient({ platforms, scamTypes }) {
       }}
     >
       <h1 className="ttl">Import screenshots</h1>
+      <p className="mb sm mu">
+        {email}{' '}
+        <button type="button" className="chip" onClick={() => supabase.auth.signOut()}>
+          Sign out
+        </button>
+      </p>
       <div className={`drop mb ${over ? 'over' : ''}`} onClick={() => input.current?.click()}>
         <b>Drop screenshots here, or click to choose</b>
-        <span className="mu sm">PNG, JPEG or WebP, up to 5 MB each. OCR runs on this laptop.</span>
+        <span className="mu sm">PNG, JPEG or WebP, up to 5 MB each. OCR runs on this server.</span>
         <input
           ref={input}
           type="file"

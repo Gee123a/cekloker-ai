@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PLATFORMS, SCAM_TYPES, allowed, entitiesFrom, guessPlatform, imageExt, saveImport } from '../lib/admin-import.js';
+import { PLATFORMS, SCAM_TYPES, authorize, entitiesFrom, guessPlatform, imageExt, saveImport } from '../lib/admin-import.js';
 import { candidateKeys } from '../lib/entities.js';
 
 const root = mkdtempSync(join(tmpdir(), 'admin-import-test-'));
@@ -36,34 +37,47 @@ const scam = {
   accounts: ['BCA 1234567890', '1234567890', '0000111122'],
 };
 
-const env = { NODE_ENV: 'development', ADMIN_IMPORT: '1' };
-const guard = (headers, options = {}) => allowed(new Headers({ host: 'localhost:3000', ...headers }), { env, api: true, ...options });
+const users = {
+  admin: { app_metadata: { role: 'admin' } },
+  user: { app_metadata: { role: 'user' } },
+  selfmade: { app_metadata: {}, user_metadata: { role: 'admin' } },
+};
+const authDb = {
+  auth: {
+    getUser: async (token) =>
+      users[token] ? { data: { user: users[token] }, error: null } : { data: { user: null }, error: { message: 'bad jwt' } },
+  },
+  from: () => assert.fail('profiles or any table must not be read for auth'),
+};
+const serviceEnv = { SUPABASE_SERVICE_ROLE_KEY: 'fake-service-key' };
+const request = (authorization, ip = '192.0.2.1') =>
+  new Request('http://app.test/api/admin/import', {
+    method: 'POST',
+    headers: { 'x-real-ip': ip, ...(authorization && { authorization }) },
+  });
 
-test('guard allows loopback only', () => {
-  for (const host of ['localhost', 'localhost:3000', '127.0.0.1:3001', '[::1]:3000']) assert.ok(guard({ host }), host);
-  assert.ok(guard({ 'x-forwarded-for': '::ffff:127.0.0.1, ::1', 'x-real-ip': '127.0.0.1' }));
-  assert.ok(guard({ origin: 'http://localhost:3000', 'sec-fetch-site': 'same-origin' }));
-  assert.ok(guard({ 'sec-fetch-site': 'none' }));
+test('auth: admin passes, everything else is refused', async () => {
+  await authorize(request('Bearer admin'), authDb, serviceEnv);
+  for (const [header, status] of [
+    [undefined, 401],
+    ['Basic admin', 401],
+    ['Bearer ', 401],
+    ['Bearer forged', 401],
+    ['Bearer user', 403],
+    ['Bearer selfmade', 403],
+  ]) {
+    await assert.rejects(authorize(request(header), authDb, serviceEnv), { status }, String(header));
+  }
 });
 
-test('guard refuses production, missing flag, LAN and foreign origins', () => {
-  assert.ok(!guard({}, { env: { ...env, NODE_ENV: 'production' } }));
-  assert.ok(!guard({}, { env: { NODE_ENV: 'development' } }));
-  for (const headers of [
-    { host: '192.168.1.5:3000' },
-    { host: 'localhost.evil.test' },
-    { host: '' },
-    { 'x-forwarded-for': '192.168.1.9' },
-    { 'x-forwarded-for': '127.0.0.1, 10.0.0.2' },
-    { 'x-real-ip': '10.0.0.2' },
-    { origin: 'https://evil.test' },
-    { origin: 'http://localhost:4000' },
-    { origin: 'null' },
-    { 'sec-fetch-site': 'cross-site' },
-    { 'sec-fetch-site': 'same-site' },
-  ]) {
-    assert.ok(!guard(headers), JSON.stringify(headers));
-  }
+test('auth: missing service key or client is 503', async () => {
+  await assert.rejects(authorize(request('Bearer admin'), authDb, {}), { status: 503 });
+  await assert.rejects(authorize(request('Bearer admin'), null, serviceEnv), { status: 503 });
+});
+
+test('auth: rate limited after 120 requests a minute', async () => {
+  for (let i = 0; i < 120; i++) await authorize(request('Bearer admin', '192.0.2.2'), authDb, serviceEnv);
+  await assert.rejects(authorize(request('Bearer admin', '192.0.2.2'), authDb, serviceEnv), { status: 429 });
 });
 
 test('platform guess, image check and extraction', () => {
@@ -100,13 +114,15 @@ test('scam save pairs numbers and accounts without message text', async () => {
     'imported_messages.insert',
   ]);
   const { rows, options } = db.calls[1];
+  const code = (phone, account) =>
+    `IMP-${sha256.slice(0, 12)}-${createHash('sha256').update(`${phone}|${account}`).digest('hex').slice(0, 8)}`;
   assert.deepEqual(options, { onConflict: 'report_code', ignoreDuplicates: true });
   assert.deepEqual(
     rows.map((r) => [r.report_code, r.suspect_contact, r.suspect_payment_account]),
     [
-      [`IMP-${sha256.slice(0, 12)}-0`, '081200000000', 'BCA - 1234567890'],
-      [`IMP-${sha256.slice(0, 12)}-1`, '081200000001', '0000111122'],
-      [`IMP-${sha256.slice(0, 12)}-2`, '081200000002', '-'],
+      [code('081200000000', 'BCA - 1234567890'), '081200000000', 'BCA - 1234567890'],
+      [code('081200000001', '0000111122'), '081200000001', '0000111122'],
+      [code('081200000002', '-'), '081200000002', '-'],
     ]
   );
   assert.ok(!JSON.stringify(rows).includes('RAHASIA'));
@@ -116,6 +132,19 @@ test('scam save pairs numbers and accounts without message text', async () => {
   // Kunci yang dibuat trigger harus bisa ditemukan oleh pencarian
   assert.ok(candidateKeys('phone', scam.phones[0]).includes(rows[0].suspect_contact.replace(/[^0-9+]/g, '')));
   assert.ok(candidateKeys('bank_account', scam.accounts[0]).includes(rows[0].suspect_payment_account.replace(/\s+/g, '').toUpperCase()));
+});
+
+test('retry reuses report codes, corrected values get a new one', async () => {
+  const codes = async (change) => {
+    const db = fakeDb();
+    await saveImport(db, png, { ...scam, ...change }, join(root, 'retry'));
+    return db.calls[1].rows.map((r) => r.report_code);
+  };
+  const first = await codes({});
+  assert.deepEqual(await codes({}), first);
+  const fixed = await codes({ phones: ['081200000009', '081200000001', '081200000002'] });
+  assert.notEqual(fixed[0], first[0]);
+  assert.deepEqual(fixed.slice(1), first.slice(1));
 });
 
 test('scam without numbers writes no fraud_reports row', async () => {
