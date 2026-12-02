@@ -99,7 +99,14 @@ jobs:
               (
                 cd cv-service || exit 1
                 python3 -V
-                [ -x .venv/bin/pip ] || python3 -m venv .venv || exit 1
+                if [ ! -x .venv/bin/pip ]; then
+                  # Debian/Ubuntu without python3-venv has no ensurepip: make a bare venv, then add pip from PyPA
+                  python3 -m venv .venv || {
+                    python3 -m venv --clear --without-pip .venv &&
+                    curl -fsSL -o .venv/get-pip.py https://bootstrap.pypa.io/get-pip.py &&
+                    .venv/bin/python .venv/get-pip.py -q --no-cache-dir
+                  } || exit 1
+                fi
                 .venv/bin/pip install --no-cache-dir -q -r requirements.txt || exit 1
                 # Servers without a display lack libGL: swap in the headless OpenCV build
                 .venv/bin/python -c "import app" || .venv/bin/pip install --no-cache-dir -q --force-reinstall --no-deps opencv-python-headless
