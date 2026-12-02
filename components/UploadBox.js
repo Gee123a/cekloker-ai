@@ -336,7 +336,12 @@ export default function UploadBox({ withNote = false }) {
               <span className="tag w2">Mirip</span> {h.value} mirip dengan nomor yang dilaporkan, bukan catatan pasti
             </div>
           ))}
-          {instant.hits.length === 0 && instant.near.length === 0 && (
+          {instant.flags?.length > 0 && (
+            <div className="sm" style={{ marginBottom: 6 }}>
+              {`Sumber eksternal: ${instant.flags.reduce((a, f) => a + f.fraudTags, 0)} label berindikasi ${[...new Set(instant.flags.flatMap((f) => f.categories))].join(', ')}. Belum diverifikasi.`}
+            </div>
+          )}
+          {instant.hits.length === 0 && instant.near.length === 0 && !instant.flags?.length && (
             <div className="mu sm">Belum tercatat bukan berarti aman. Tetap verifikasi lewat kanal resmi.</div>
           )}
           {instant.canDeep && deep?.text !== note && (
@@ -351,7 +356,7 @@ export default function UploadBox({ withNote = false }) {
                 : deep.result.unavailable
                   ? 'Reputasi nomor tidak bisa dicek saat ini.'
                   : deep.result.fraudTags > 0
-                    ? `Sumber eksternal: ${deep.result.fraudTags} label berindikasi penipuan/spam. Belum diverifikasi.`
+                    ? `Sumber eksternal: ${deep.result.fraudTags} label berindikasi ${(deep.result.categories || []).join(', ')}. Belum diverifikasi.`
                     : 'Sumber eksternal: tidak ada label penipuan. Bukan jaminan aman.'}
             </div>
           )}

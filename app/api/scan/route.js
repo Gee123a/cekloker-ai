@@ -6,7 +6,8 @@ import { getSupabaseClient } from '../../../lib/backend';
 import { findHits, findNearHits, saveUnverified } from '../../../lib/blacklist';
 import { applyRules } from '../../../lib/rules';
 import { limited } from '../../../lib/rate-limit';
-import { boostScore, isConfirmed } from '../../../lib/entities';
+import { boostScore, isConfirmed, normalizePhone } from '../../../lib/entities';
+import { flagDb, readFlags } from '../../../lib/getcontact';
 
 /**
  * Retrieves Gemini API key from environment or .env.local as fallback.
@@ -249,6 +250,8 @@ export async function POST(request) {
     const hits = await findHits(supabase, entities);
     // Mirip (3 digit terakhir beda) bukan catatan pasti: hanya menaikkan skor sampai 60
     const nearHits = await findNearHits(supabase, entities, hits);
+    // Flag GetContact tersimpan: hanya peringatan, tidak masuk skor dan tidak memicu auto-save
+    const extFlags = await readFlags(flagDb(), entities.filter((e) => e.type === 'phone').map((e) => e.value));
     const rules = applyRules(`${data.extracted_text || ''}\n${userText}\n${list(ext.malicious_files).join('\n')}`);
     const score = Math.max(boostScore(aiScore, hits), rules.floor, nearHits.length ? 60 : 0);
 
@@ -318,6 +321,8 @@ export async function POST(request) {
     // Tandai baris yang cocok dengan blacklist
     for (const row of rows) {
       const hit = hits.find((h) => h.value === row[1]);
+      const extFlag = row[0] === 'Nomor WA' && extFlags.find((f) => f.phone === normalizePhone(row[1]));
+      if (extFlag) row[2] = `Sumber eksternal: ${extFlag.fraud_tags} label belum diverifikasi`;
       if (!hit) {
         // Mirip, bukan tercatat: tanpa link ke radar supaya tidak terkesan catatan pasti
         if (nearHits.some((h) => h.value === row[1])) {
@@ -357,6 +362,10 @@ export async function POST(request) {
 
     for (const h of nearHits) {
       flags.push(['Mirip dengan nomor yang dilaporkan.', `${h.value} mirip dengan nomor yang dilaporkan di database CekLoker, hanya beberapa digit terakhir yang berbeda. Ini peringatan, bukan catatan resmi.`]);
+    }
+
+    for (const f of extFlags) {
+      flags.push(['Label eksternal belum diverifikasi.', `${f.phone} punya ${f.fraud_tags} label berindikasi ${(f.categories || []).join(', ')} di sumber eksternal. Belum diverifikasi.`]);
     }
 
     flags.push(...rules.flags);
