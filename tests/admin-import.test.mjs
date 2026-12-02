@@ -12,14 +12,14 @@ test.after(() => rmSync(root, { recursive: true, force: true }));
 
 const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('fake image')]);
 
-function fakeDb({ existing = null, selectError = null, insertError = null, upsertError = null, deleteError = null } = {}) {
+function fakeDb({ existing = null, selectError = null, insertError = null, upsertError = null, upsertStatus = 400, deleteError = null } = {}) {
   const calls = [];
   const from = (table) => ({
     select: () => {
       calls.push({ table, op: 'select' });
       return { eq: () => ({ maybeSingle: async () => ({ data: existing, error: selectError }) }) };
     },
-    upsert: async (rows, options) => (calls.push({ table, op: 'upsert', rows, options }), { error: upsertError }),
+    upsert: async (rows, options) => (calls.push({ table, op: 'upsert', rows, options }), { error: upsertError, status: upsertError ? upsertStatus : 201 }),
     insert: async (row) => (calls.push({ table, op: 'insert', row }), { error: insertError }),
     update: () => assert.fail(`update ${table}`),
     delete: () => ({
@@ -118,7 +118,7 @@ test('scam save pairs numbers and accounts without message text', async () => {
   const { rows, options } = db.calls[2];
   const code = (phone, account) =>
     `IMP-${sha256.slice(0, 12)}-${createHash('sha256').update(`${phone}|${account}`).digest('hex').slice(0, 8)}`;
-  assert.deepEqual(options, { onConflict: 'report_code', ignoreDuplicates: true });
+  assert.deepEqual(options, { onConflict: 'report_code' });
   assert.deepEqual(
     rows.map((r) => [r.report_code, r.suspect_contact, r.suspect_payment_account]),
     [
@@ -193,6 +193,12 @@ test('report failure removes the message row', async () => {
 
   const stuck = fakeDb({ upsertError: { message: 'boom' }, deleteError: { message: 'offline' } });
   await assert.rejects(saveImport(stuck, png, scam, join(root, 'undo')), /boom.*could not be removed \(offline\)/);
+});
+
+test('lost upsert response keeps the message row so it cannot be relabelled', async () => {
+  const db = fakeDb({ upsertError: { message: 'fetch failed' }, upsertStatus: 0 });
+  await assert.rejects(saveImport(db, png, scam, join(root, 'lost')), /may or may not be saved/);
+  assert.ok(!ops(db).includes('imported_messages.delete'));
 });
 
 test('migration guard looks for text that only the sync fix has', () => {
