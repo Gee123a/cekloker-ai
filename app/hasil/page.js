@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { CountUp, Bar, Reveal } from '../../components/Fx';
+import { normalizePhone } from '../../lib/entities';
 
 const DEFAULT_RESULT = {
   scanId: '#0001',
@@ -26,9 +27,24 @@ const DEFAULT_RESULT = {
     'Jangan transfer dan jangan kirim data pribadi. Hentikan percakapan, lalu laporkan agar pelamar lain terlindungi.',
 };
 
+// Cek mandiri dari browser pengunjung; tidak ada proxy lewat server kita.
+function externalLinks(jenis, value) {
+  if (jenis === 'Nomor WA') {
+    const p = normalizePhone(value);
+    if (!p) return [];
+    return [
+      ['GetContact', 'https://web.getcontact.com/'],
+      ['Truecaller', `https://www.truecaller.com/search/id/${p.slice(1)}`],
+    ];
+  }
+  return jenis === 'Rekening' ? [['CekRekening', 'https://cekrekening.id/']] : [];
+}
+
 export default function Hasil() {
   const [img, setImg] = useState(null);
   const [res, setRes] = useState(DEFAULT_RESULT);
+  // Baris dari hasil scan asli saja; null berarti data demo (tidak dipakai untuk prefill).
+  const [realRows, setRealRows] = useState(null);
 
   // State untuk form 'Kirim Hasil Pemeriksaan ke Email'
   const [email, setEmail] = useState('');
@@ -46,6 +62,7 @@ export default function Hasil() {
       if (savedRes) {
         const parsed = JSON.parse(savedRes);
         if (parsed && typeof parsed === 'object') {
+          if (Array.isArray(parsed.rows)) setRealRows(parsed.rows);
           setRes((prev) => ({
             ...prev,
             ...parsed,
@@ -65,6 +82,28 @@ export default function Hasil() {
       return () => clearTimeout(t);
     }
   }, [toast]);
+
+  // Lewat sessionStorage supaya nomor/rekening tidak masuk URL
+  const prefillReport = () => {
+    const rows = res.rows || [];
+    const row = ['Nomor WA', 'Rekening', 'Perusahaan'].map((t) => rows.find((r) => r[0] === t)).find(Boolean);
+    try {
+      sessionStorage.setItem('cl_report', JSON.stringify({ entity: row?.[1] || '', modus: res.modus || '' }));
+    } catch {}
+  };
+
+  // Nomor WA dan rekening untuk /darurat, lewat sessionStorage (bukan URL).
+  const saveEmergency = () => {
+    try {
+      if (!realRows) return sessionStorage.removeItem('cl_emergency');
+      // Hanya prefill bila tepat satu baris: OCR bisa memuat nomor/rekening korban sendiri
+      const pick = (t) => {
+        const rows = realRows.filter((r) => r[0] === t);
+        return rows.length === 1 ? String(rows[0][1] ?? '') : '';
+      };
+      sessionStorage.setItem('cl_emergency', JSON.stringify({ phone: pick('Nomor WA'), account: pick('Rekening') }));
+    } catch {}
+  };
 
   const handleSendEmail = async (e) => {
     e.preventDefault();
@@ -144,7 +183,7 @@ export default function Hasil() {
         <div className="card">
           <b>Bukti yang kamu unggah</b>
           <div className="hatch">
-            {img ? <img src={img} alt="Screenshot yang diunggah" className="prev" /> : <span className="tag w2">Contoh: screenshot_chat.png</span>}
+            {img ? <img src={img} alt="Screenshot yang diunggah" className="prev" /> : <span className="tag w2">{res.scanId !== DEFAULT_RESULT.scanId ? 'Dicek dari teks yang ditempel' : 'Contoh: screenshot_chat.png'}</span>}
           </div>
           <span className="mu">Mirip modus: </span><b>{res.modus}</b>
         </div>
@@ -160,7 +199,15 @@ export default function Hasil() {
                 {(res.rows || DEFAULT_RESULT.rows).length > 0 ? (
                   (res.rows || DEFAULT_RESULT.rows).map(([j, v, t, red, href], idx) => (
                     <tr key={`${j}-${idx}`} className="ro">
-                      <td>{j}</td><td className="m">{v}</td>
+                      <td>{j}</td>
+                      <td className="m">
+                        {v}
+                        {externalLinks(j, v).map(([label, url]) => (
+                          <a key={label} href={url} target="_blank" rel="noopener noreferrer" className="sm" style={{ display: 'inline-block', marginLeft: 10, color: 'var(--blue)' }}>
+                            {label} ↗
+                          </a>
+                        ))}
+                      </td>
                       <td>{href ? <Link href={href} className="tag r">{t}</Link> : <span className={`tag ${red ? 'r' : ''}`}>{t}</span>}</td>
                     </tr>
                   ))
@@ -195,7 +242,9 @@ export default function Hasil() {
             <h2 className="h2">Yang sebaiknya kamu lakukan</h2>
             <p style={{ fontSize: 18, marginBottom: 20 }}>{res.recommendation || DEFAULT_RESULT.recommendation}</p>
             <div className="chips" style={{ marginBottom: 0 }}>
-              <Link href="/lapor" className="btn r">Laporkan loker ini</Link>
+              <Link href="/lapor" className="btn r" onClick={prefillReport}>Laporkan Entitas Ini</Link>
+              <Link href="/darurat?kasus=transfer" className="btn k" onClick={saveEmergency}>Saya sudah transfer</Link>
+              <Link href="/darurat?kasus=data" className="btn k" onClick={saveEmergency}>Saya sudah kirim KTP</Link>
               <Link href="/scanner" className="btn k">Cek loker lain</Link>
             </div>
           </div>

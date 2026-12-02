@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseClient, addRuntimeReport, loadSeedData } from '../../../lib/backend';
+import { getSupabaseClient, addRuntimeReport } from '../../../lib/backend';
+
+import { limited } from '../../../lib/rate-limit';
 
 const MODUS_NORMALIZE = {
   'Tugas review e-commerce': 'Tugas Review E-Commerce / Top Up Saldo Fiktif',
@@ -11,16 +13,21 @@ const MODUS_NORMALIZE = {
   Lainnya: 'Admin Typing / Ketik Dokumen Berbayar Registrasi',
 };
 
+const PLATFORMS = ['Instagram DM', 'Threads', 'LinkedIn InMail', 'Telegram', 'SMS', 'WhatsApp', 'Facebook Jobs'];
+
 export async function POST(request) {
+  if (limited(request, 'report', 5, 600_000)) {
+    return NextResponse.json({ ok: false, error: 'Terlalu banyak laporan. Coba lagi nanti.' }, { status: 429 });
+  }
   try {
     const body = await request.json();
     const rawModus = body.modus || 'Tugas review e-commerce';
-    const modusCategory = MODUS_NORMALIZE[rawModus] || rawModus;
-    const entityInput = (body.entity || '').trim();
+    const modusCategory = MODUS_NORMALIZE[rawModus] || MODUS_NORMALIZE.Lainnya;
+    const entityInput = String(body.entity || '').trim().slice(0, 120);
     const lossIdr = Math.max(0, Number(String(body.loss || '0').replace(/[^0-9]/g, '')) || 0);
-    const chronology = (body.chronology || '').trim();
-    const city = (body.city || 'Indonesia').trim();
-    const platform = body.platform || 'WhatsApp';
+    const chronology = String(body.chronology || '').trim().slice(0, 3000);
+    const city = String(body.city || '').trim().slice(0, 60) || 'Indonesia';
+    const platform = PLATFORMS.includes(body.platform) ? body.platform : 'WhatsApp';
 
     if (!entityInput || !chronology) {
       return NextResponse.json(
@@ -29,12 +36,10 @@ export async function POST(request) {
       );
     }
 
-    const { reports } = loadSeedData();
-    const nextNum = 551 + Math.floor(Math.random() * 400);
-    const reportCode = `REP-0${nextNum}`;
+    const reportCode = `REP-${Date.now().toString(36).toUpperCase()}`;
 
     const isPhone = /^[+0-9\s-]{8,18}$/.test(entityInput);
-    const isBank = /bca|bri|bni|mandiri|dana|ovo|gopay|seabank|jago|\d{6,}/i.test(entityInput) && !isPhone;
+    const isBank = !isPhone && /\d{6,}/.test(entityInput.replace(/[\s.-]/g, ''));
 
     const newReport = {
       report_code: reportCode,
@@ -46,7 +51,7 @@ export async function POST(request) {
       modus_category: modusCategory,
       financial_loss_idr: lossIdr,
       suspect_contact: isPhone ? entityInput : '-',
-      suspect_payment_account: isBank ? entityInput : entityInput,
+      suspect_payment_account: isBank ? entityInput : '-',
       chronology_snippet: chronology,
       risk_status: 'High Risk',
       is_email_verified: false,
@@ -61,6 +66,7 @@ export async function POST(request) {
     if (supabase) {
       const { error } = await supabase.from('fraud_reports').insert([newReport]);
       if (!error) savedToSupabase = true;
+      else console.warn('fraud_reports insert:', error.message);
     }
 
     return NextResponse.json({

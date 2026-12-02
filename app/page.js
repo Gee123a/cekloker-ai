@@ -31,6 +31,12 @@ export default function Home() {
             <div className="card">
               <UploadBox />
             </div>
+            <p className="sm mu" style={{ marginTop: 16 }}>
+              Sudah terlanjur transfer?{' '}
+              <Link href="/darurat" style={{ color: 'var(--red)', fontWeight: 600, textDecoration: 'underline' }}>
+                Buka bantuan darurat
+              </Link>
+            </p>
           </div>
 
           <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
