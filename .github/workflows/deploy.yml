@@ -93,6 +93,19 @@ jobs:
               npx pm2 reload ecosystem.config.js --env production || npx pm2 start ecosystem.config.js
               npx pm2 save
             fi
+            # OCR for /admin/import. Runs after the restart; a failure here never fails the deploy.
+            if [ -f cv-service/requirements.txt ]; then
+              echo "=== OCR SETUP ==="
+              (
+                cd cv-service || exit 1
+                python3 -V
+                [ -x .venv/bin/pip ] || python3 -m venv .venv || exit 1
+                .venv/bin/pip install --no-cache-dir -q -r requirements.txt || exit 1
+                # Servers without a display lack libGL: swap in the headless OpenCV build
+                .venv/bin/python -c "import app" || .venv/bin/pip install --no-cache-dir -q --force-reinstall --no-deps opencv-python-headless
+                .venv/bin/python -c "import app"
+              ) && echo "OCR READY" || echo "OCR SETUP FAILED: /admin/import uploads will not work"
+            fi
             echo "=== PM2 STATUS ==="
             npx pm2 list
             echo "=== PORT LISTEN CHECK ==="
