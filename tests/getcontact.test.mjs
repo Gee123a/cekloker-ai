@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { classifyTags, lookupFraud, readFlags, saveFlag } from '../lib/getcontact.js';
 
 const tags = (...list) => ({ result: { tags: list.map((tag) => ({ tag })) } });
@@ -103,15 +103,15 @@ test('db: upsert ke getcontact_flags tanpa teks tag', async () => {
   const db = fakeDb();
   const r = await lookupFraud('081277770001', fake, db);
   assert.deepEqual(r, { fraudTags: 2, words: ['penipu', 'scammer'], categories: ['penipuan'] });
-  assert.equal(db.calls.length, 1);
-  const { table, row, opts } = db.calls[0];
-  assert.equal(table, 'getcontact_flags');
+  const flagCalls = db.calls.filter((c) => c.table === 'getcontact_flags');
+  assert.equal(flagCalls.length, 1);
+  const { row, opts } = flagCalls[0];
   assert.deepEqual(opts, { onConflict: 'phone' });
   assert.deepEqual(Object.keys(row).sort(), ['categories', 'checked_at', 'fraud_tags', 'phone', 'words']);
   assert.equal(row.phone, '081277770001');
   assert.equal(row.fraud_tags, 2);
   assert.deepEqual(row.words, ['penipu', 'scammer']);
-  assert.doesNotMatch(JSON.stringify(db.calls), /Budi|Kantor|loker|Contoh/);
+  assert.doesNotMatch(JSON.stringify(flagCalls), /Budi|Kantor|loker|Contoh/);
 });
 
 test('db: error upsert jatuh ke file lokal', async () => {
@@ -145,7 +145,7 @@ test('db: fraudTags 0 tidak menulis apa pun', async () => {
   const clean = async () => ({ stdout: JSON.stringify(tags('Nama Contoh')) });
   const r = await lookupFraud('081277770004', clean, db);
   assert.deepEqual(r, { fraudTags: 0, words: [], categories: [] });
-  assert.equal(db.calls.length, 0);
+  assert.deepEqual(db.calls.map((c) => c.table), ['getcontact_tags']);
   assert.equal(existsSync(f), false);
   process.env.GETCONTACT_FLAGS_FILE = file;
 });
@@ -193,4 +193,22 @@ test('scan: skor tidak membaca flag GetContact, auto-save tetap dari skor AI', (
   assert.match(src, /if \(base64Data && aiScore >= 85\)/);
   assert.match(src, /if \(getcontactEnabled\(\) && unchecked\)/);
   assert.equal(src.match(/await lookupFraud\(/g).length, 1);
+});
+
+test('semua tag mentah tersimpan lokal, di folder file flag', async () => {
+  process.env.GETCONTACT_DAILY_LIMIT = '50';
+  const tags = [{ tag: 'Contoh Satu' }, { tag: 'penipu' }];
+  await lookupFraud('081277770099', async () => ({ stdout: JSON.stringify({ result: { tags } }) }));
+  const all = JSON.parse(readFileSync(join(dirname(process.env.GETCONTACT_FLAGS_FILE), 'getcontact-tags.json'), 'utf8'));
+  assert.deepEqual(all['081277770099'].tags, tags);
+});
+
+test('db: semua tag di-upsert ke getcontact_tags', async () => {
+  process.env.GETCONTACT_DAILY_LIMIT = '50';
+  const db = fakeDb();
+  const raw = [{ tag: 'Contoh Dua' }, { tag: 'penipu' }];
+  await lookupFraud('081277770098', async () => ({ stdout: JSON.stringify({ result: { tags: raw } }) }), db);
+  const call = db.calls.find((c) => c.table === 'getcontact_tags');
+  assert.equal(call.row.phone, '081277770098');
+  assert.deepEqual(call.row.tags, raw);
 });
