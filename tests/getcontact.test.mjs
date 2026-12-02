@@ -191,5 +191,6 @@ test('scan: skor tidak membaca flag GetContact, auto-save tetap dari skor AI', (
   assert.ok(scoreLine, 'baris skor ada');
   assert.doesNotMatch(scoreLine, /extFlags|readFlags/);
   assert.match(src, /if \(base64Data && aiScore >= 85\)/);
-  assert.doesNotMatch(src, /lookupFraud/);
+  assert.match(src, /if \(getcontactEnabled\(\) && unchecked\)/);
+  assert.equal(src.match(/await lookupFraud\(/g).length, 1);
 });
