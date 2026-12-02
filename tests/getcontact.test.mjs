@@ -223,3 +223,11 @@ test('nomor yang tagnya sudah tersimpan tidak di-lookup lagi', async () => {
   assert.equal(await lookupFraud('081277770202', never, stored(null, { message: 'down' })), null);
   assert.equal((await lookupFraud('081277770099', never)).fraudTags, 1); // dari file lokal / cache
 });
+
+test('request bersamaan untuk nomor sama hanya satu lookup', async () => {
+  process.env.GETCONTACT_DAILY_LIMIT = '50';
+  let calls = 0;
+  const slow = async () => { calls++; return { stdout: JSON.stringify(tags('penipu')) }; };
+  await Promise.all([lookupFraud('081277770301', slow), lookupFraud('+6281277770301', slow)]);
+  assert.equal(calls, 1);
+});
