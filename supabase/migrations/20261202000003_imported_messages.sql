@@ -1,4 +1,15 @@
 -- Wajib: 20261202000001_blacklist_sync_fix.sql sudah diterapkan (trigger harus melewati '-').
+DO $guard$
+DECLARE
+    def text := coalesce(pg_get_functiondef(to_regprocedure('public.sync_verified_report_to_blacklist()')), '');
+BEGIN
+    IF strpos(def, $s$suspect_contact NOT IN ('', '-')$s$) = 0
+       OR strpos(def, $s$suspect_payment_account NOT IN ('', '-')$s$) = 0 THEN
+        RAISE EXCEPTION 'Run 20261202000001_blacklist_sync_fix.sql first, then run this file again.';
+    END IF;
+END
+$guard$;
+
 -- Screenshot yang ditinjau pengelola. Berisi teks pesan: hanya service role yang boleh akses.
 CREATE TABLE IF NOT EXISTS public.imported_messages (
     image_sha256 text PRIMARY KEY,

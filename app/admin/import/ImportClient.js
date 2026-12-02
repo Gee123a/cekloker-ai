@@ -22,7 +22,7 @@ async function send(supabase, method, file, meta) {
 
 export default function ImportClient({ platforms, scamTypes }) {
   const client = useRef(null);
-  const [email, setEmail] = useState('');
+  const [user, setUser] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -32,7 +32,7 @@ export default function ImportClient({ platforms, scamTypes }) {
 
   useEffect(() => {
     try {
-      const { data } = supabase().auth.onAuthStateChange((_event, session) => setEmail(session?.user.email || ''));
+      const { data } = supabase().auth.onAuthStateChange((_event, session) => setUser(session?.user || null));
       return () => data.subscription.unsubscribe();
     } catch {
       setError('Sign-in is not configured on this server.');
@@ -56,7 +56,7 @@ export default function ImportClient({ platforms, scamTypes }) {
     setBusy(false);
   };
 
-  if (!email) {
+  if (!user) {
     return (
       <div className="w sec" style={{ maxWidth: 440 }}>
         {/* method="post": submit sebelum hydration tidak boleh menaruh password di URL / log Nginx */}
@@ -87,9 +87,23 @@ export default function ImportClient({ platforms, scamTypes }) {
     );
   }
 
-  return (
-    <Importer supabase={supabase()} email={email} platforms={platforms} scamTypes={scamTypes} />
-  );
+  // Hanya tampilan; server tetap memeriksa role di setiap request
+  if (user.app_metadata?.role !== 'admin') {
+    return (
+      <div className="w sec" style={{ maxWidth: 440 }}>
+        <div className="card fld">
+          <p className="err" role="alert">
+            This account is not an admin
+          </p>
+          <button type="button" className="btn" onClick={() => supabase().auth.signOut()}>
+            Sign out
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return <Importer supabase={supabase()} email={user.email} platforms={platforms} scamTypes={scamTypes} />;
 }
 
 function Importer({ supabase, email, platforms, scamTypes }) {
@@ -118,6 +132,11 @@ function Importer({ supabase, email, platforms, scamTypes }) {
     } catch (err) {
       patch(id, { status: 'error', error: err.message });
     }
+  };
+
+  const retry = (row) => {
+    patch(row.id, { status: 'reading', error: '' });
+    queue.current = queue.current.then(() => read(row));
   };
 
   const add = (files) => {
@@ -157,7 +176,6 @@ function Importer({ supabase, email, platforms, scamTypes }) {
           accounts: lines(r.accounts),
           company: r.company,
           scamType: r.scamType,
-          filename: r.file.name,
         });
         patch(r.id, { status: data.imported ? 'imported' : 'saved' });
       } catch (err) {
@@ -281,6 +299,11 @@ function Importer({ supabase, email, platforms, scamTypes }) {
                   </div>
                 </fieldset>
               </div>
+              {r.status === 'error' && (
+                <button type="button" className="btn k" onClick={() => retry(r)}>
+                  Retry
+                </button>
+              )}
               {r.warning && <p className="err">{r.warning}</p>}
               {r.error && (
                 <p className="err" role="alert">

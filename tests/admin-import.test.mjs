@@ -12,17 +12,19 @@ test.after(() => rmSync(root, { recursive: true, force: true }));
 
 const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('fake image')]);
 
-function fakeDb({ existing = null, selectError = null, insertError = null } = {}) {
+function fakeDb({ existing = null, selectError = null, insertError = null, upsertError = null, deleteError = null } = {}) {
   const calls = [];
   const from = (table) => ({
     select: () => {
       calls.push({ table, op: 'select' });
       return { eq: () => ({ maybeSingle: async () => ({ data: existing, error: selectError }) }) };
     },
-    upsert: async (rows, options) => (calls.push({ table, op: 'upsert', rows, options }), { error: null }),
+    upsert: async (rows, options) => (calls.push({ table, op: 'upsert', rows, options }), { error: upsertError }),
     insert: async (row) => (calls.push({ table, op: 'insert', row }), { error: insertError }),
     update: () => assert.fail(`update ${table}`),
-    delete: () => assert.fail(`delete ${table}`),
+    delete: () => ({
+      eq: async (column, value) => (calls.push({ table, op: 'delete', column, value }), { error: deleteError }),
+    }),
   });
   return { calls, from };
 }
@@ -75,8 +77,8 @@ test('auth: missing service key or client is 503', async () => {
   await assert.rejects(authorize(request('Bearer admin'), null, serviceEnv), { status: 503 });
 });
 
-test('auth: rate limited after 120 requests a minute', async () => {
-  for (let i = 0; i < 120; i++) await authorize(request('Bearer admin', '192.0.2.2'), authDb, serviceEnv);
+test('auth: rate limited after 600 requests a minute', async () => {
+  for (let i = 0; i < 600; i++) await authorize(request('Bearer admin', '192.0.2.2'), authDb, serviceEnv);
   await assert.rejects(authorize(request('Bearer admin', '192.0.2.2'), authDb, serviceEnv), { status: 429 });
 });
 
@@ -110,10 +112,10 @@ test('scam save pairs numbers and accounts without message text', async () => {
   const { sha256 } = await saveImport(db, png, scam, join(root, 'scam'));
   assert.deepEqual(db.calls.map((c) => `${c.table}.${c.op}`), [
     'imported_messages.select',
-    'fraud_reports.upsert',
     'imported_messages.insert',
+    'fraud_reports.upsert',
   ]);
-  const { rows, options } = db.calls[1];
+  const { rows, options } = db.calls[2];
   const code = (phone, account) =>
     `IMP-${sha256.slice(0, 12)}-${createHash('sha256').update(`${phone}|${account}`).digest('hex').slice(0, 8)}`;
   assert.deepEqual(options, { onConflict: 'report_code', ignoreDuplicates: true });
@@ -127,7 +129,7 @@ test('scam save pairs numbers and accounts without message text', async () => {
   );
   assert.ok(!JSON.stringify(rows).includes('RAHASIA'));
   assert.ok(rows.every((r) => r.is_email_verified === true && r.risk_status === 'High Risk' && r.platform_contact === 'LINE'));
-  assert.equal(db.calls[2].row.message_text, scam.text);
+  assert.equal(db.calls[1].row.message_text, scam.text);
 
   // Kunci yang dibuat trigger harus bisa ditemukan oleh pencarian
   assert.ok(candidateKeys('phone', scam.phones[0]).includes(rows[0].suspect_contact.replace(/[^0-9+]/g, '')));
@@ -138,7 +140,7 @@ test('retry reuses report codes, corrected values get a new one', async () => {
   const codes = async (change) => {
     const db = fakeDb();
     await saveImport(db, png, { ...scam, ...change }, join(root, 'retry'));
-    return db.calls[1].rows.map((r) => r.report_code);
+    return db.calls[2].rows.map((r) => r.report_code);
   };
   const first = await codes({});
   assert.deepEqual(await codes({}), first);
@@ -165,9 +167,42 @@ test('already imported or missing table writes nothing', async () => {
   assert.ok(!existsSync(dir));
 });
 
-test('db errors surface', async () => {
+const ops = (db) => db.calls.map((c) => `${c.table}.${c.op}`);
+
+test('message insert failure writes no fraud_reports', async () => {
   const db = fakeDb({ insertError: { message: 'boom' } });
   await assert.rejects(saveImport(db, png, scam, join(root, 'err')), /boom/);
+  assert.deepEqual(ops(db), ['imported_messages.select', 'imported_messages.insert']);
+
+  const race = fakeDb({ insertError: { code: '23505', message: 'duplicate' } });
+  assert.ok((await saveImport(race, png, scam, join(root, 'err'))).imported);
+  assert.ok(!ops(race).includes('fraud_reports.upsert'));
+});
+
+test('report failure removes the message row', async () => {
+  const db = fakeDb({ upsertError: { message: 'boom' } });
+  await assert.rejects(saveImport(db, png, scam, join(root, 'undo')), { message: 'fraud_reports: boom' });
+  assert.deepEqual(ops(db), [
+    'imported_messages.select',
+    'imported_messages.insert',
+    'fraud_reports.upsert',
+    'imported_messages.delete',
+  ]);
+  assert.equal(db.calls[3].column, 'image_sha256');
+  assert.equal(db.calls[3].value, db.calls[1].row.image_sha256);
+
+  const stuck = fakeDb({ upsertError: { message: 'boom' }, deleteError: { message: 'offline' } });
+  await assert.rejects(saveImport(stuck, png, scam, join(root, 'undo')), /boom.*could not be removed \(offline\)/);
+});
+
+test('migration guard looks for text that only the sync fix has', () => {
+  const sql = (name) => readFileSync(new URL(`../supabase/migrations/${name}`, import.meta.url), 'utf8');
+  const needles = [...sql('20261202000003_imported_messages.sql').matchAll(/\$s\$(.*?)\$s\$/g)].map((m) => m[1]);
+  assert.equal(needles.length, 2);
+  for (const needle of needles) {
+    assert.ok(sql('20261202000001_blacklist_sync_fix.sql').includes(needle), needle);
+    assert.ok(!sql('20261106000001_init_cekloker_schema.sql').includes(needle), needle);
+  }
 });
 
 test('bad input is rejected before any db call', async () => {
