@@ -19,6 +19,7 @@ export default function Lapor() {
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(null);
   const [err, setErr] = useState('');
+  const [proof, setProof] = useState(null);
 
   useEffect(() => {
     try {
@@ -39,11 +40,14 @@ export default function Lapor() {
     setSending(true);
     setErr('');
     try {
-      const res = await fetch('/api/report', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
-      });
+      let init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) };
+      if (proof) {
+        const body = new FormData();
+        for (const [k, v] of Object.entries(form)) body.append(k, v);
+        body.append('proof', proof);
+        init = { method: 'POST', body };
+      }
+      const res = await fetch('/api/report', init);
       const json = await res.json();
       if (!res.ok || !json.ok) throw new Error(json.error);
       setDone(json);
@@ -66,9 +70,10 @@ export default function Lapor() {
               ? 'Tersimpan dan menunggu verifikasi sebelum tampil di Radar.'
               : 'Hanya tersimpan sementara di server (database gagal menyimpan).'}
           </p>
+          {done.proofSent && <p className="mb">{done.proofSaved ? 'Bukti screenshot tersimpan secara privat.' : 'Bukti screenshot gagal disimpan.'}</p>}
           <div className="chips">
             <Link href="/radar" className="btn">Lihat Radar</Link>
-            <button type="button" className="btn k" onClick={() => { setDone(null); setForm(EMPTY); }}>Lapor lagi</button>
+            <button type="button" className="btn k" onClick={() => { setDone(null); setForm(EMPTY); setProof(null); }}>Lapor lagi</button>
           </div>
         </div>
       ) : (
@@ -79,6 +84,11 @@ export default function Lapor() {
           <div><label className="lbl" htmlFor="city">Kota (opsional)</label><input {...field('city')} maxLength={60} /></div>
           <div><label className="lbl" htmlFor="loss">Kerugian dalam rupiah (opsional)</label><input {...field('loss')} inputMode="numeric" /></div>
           <div><label className="lbl" htmlFor="chronology">Kronologi</label><textarea {...field('chronology')} required rows={5} maxLength={3000} /></div>
+          <div>
+            <label className="lbl" htmlFor="proof">Screenshot bukti (opsional, maks 5 MB)</label>
+            <input id="proof" type="file" className="in" accept="image/png,image/jpeg,image/webp" onChange={(e) => setProof(e.target.files?.[0] || null)} />
+            <p className="mu sm">Disimpan privat, tidak tampil di Radar.</p>
+          </div>
           {err && <p className="err" role="alert">{err}</p>}
           <button type="submit" className="btn r" disabled={sending}>{sending ? 'Mengirim…' : 'Kirim laporan'}</button>
         </form>
