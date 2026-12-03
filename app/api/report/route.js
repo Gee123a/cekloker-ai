@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseClient, addRuntimeReport } from '../../../lib/backend';
+import { MAX_BODY_BYTES, imageExt } from '../../../lib/admin-import';
 
 import { limited } from '../../../lib/rate-limit';
 
@@ -20,7 +21,27 @@ export async function POST(request) {
     return NextResponse.json({ ok: false, error: 'Terlalu banyak laporan. Coba lagi nanti.' }, { status: 429 });
   }
   try {
-    const body = await request.json();
+    // JSON biasa, atau multipart bila ada screenshot bukti
+    let body;
+    let proof = null;
+    if ((request.headers.get('content-type') || '').includes('multipart/form-data')) {
+      if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) {
+        return NextResponse.json({ ok: false, error: 'Gambar maksimal 5 MB.' }, { status: 413 });
+      }
+      const form = await request.formData();
+      body = Object.fromEntries([...form].filter(([, v]) => typeof v === 'string'));
+      const file = form.get('proof');
+      if (file?.arrayBuffer && file.size) {
+        const buffer = Buffer.from(await file.arrayBuffer());
+        try {
+          proof = { buffer, ext: imageExt(buffer) };
+        } catch {
+          return NextResponse.json({ ok: false, error: 'Bukti harus PNG, JPG, atau WebP, maksimal 5 MB.' }, { status: 400 });
+        }
+      }
+    } else {
+      body = await request.json();
+    }
     const rawModus = body.modus || 'Tugas review e-commerce';
     const modusCategory = MODUS_NORMALIZE[rawModus] || MODUS_NORMALIZE.Lainnya;
     const entityInput = String(body.entity || '').trim().slice(0, 120);
@@ -69,10 +90,22 @@ export async function POST(request) {
       else console.warn('fraud_reports insert:', error.message);
     }
 
+    // Bukti ke Supabase Storage (bucket privat, hanya service role). Nama file = kode laporan.
+    let proofSaved = false;
+    if (proof && savedToSupabase) {
+      const { error } = await supabase.storage
+        .from('report-evidence')
+        .upload(`${reportCode}.${proof.ext}`, proof.buffer, { contentType: `image/${proof.ext === 'jpg' ? 'jpeg' : proof.ext}` });
+      if (!error) proofSaved = true;
+      else console.warn('report-evidence upload:', error.message);
+    }
+
     return NextResponse.json({
       ok: true,
       reportCode,
       savedToSupabase,
+      proofSent: !!proof,
+      proofSaved,
       report: newReport,
     });
   } catch (err) {
