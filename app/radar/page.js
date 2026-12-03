@@ -1,5 +1,6 @@
 'use client';
 
+import { createClient } from '@supabase/supabase-js';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
@@ -12,6 +13,23 @@ export default function Radar() {
   const [filter, setFilter] = useState('Semua');
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
+  const [tick, setTick] = useState(0); // naik tiap ada perubahan di database
+  const [live, setLive] = useState(false);
+
+  // Supabase Realtime hanya jadi sinyal: data tetap diambil lewat /api/radar supaya aturan tampilan server berlaku
+  useEffect(() => {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!url || !key || url.includes('placeholder')) return;
+    const supabase = createClient(url, key);
+    const channel = supabase
+      .channel('radar')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'blacklist_entities' }, () => setTick((n) => n + 1))
+      .subscribe((status) => setLive(status === 'SUBSCRIBED'));
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
 
   useEffect(() => {
     setQ(new URLSearchParams(window.location.search).get('q') || '');
@@ -35,7 +53,7 @@ export default function Radar() {
       clearTimeout(t);
       ctl.abort();
     };
-  }, [q, filter]);
+  }, [q, filter, tick]);
 
   return (
     <section className="w sec">
@@ -72,7 +90,7 @@ export default function Radar() {
             </tbody>
           </table>
         </div>
-        {data && <p className="mu sm">Sumber: {data.source}</p>}
+        {data && <p className="mu sm">Sumber: {data.source}{live ? ' · Realtime aktif' : ''}</p>}
       </div>
 
       {data?.feed?.length > 0 && (
