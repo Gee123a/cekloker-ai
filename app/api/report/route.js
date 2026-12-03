@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseClient, addRuntimeReport } from '../../../lib/backend';
+import { getSupabaseClient } from '../../../lib/backend';
 import { MAX_BODY_BYTES, imageExt } from '../../../lib/admin-import';
 
 import { limited } from '../../../lib/rate-limit';
@@ -78,16 +78,16 @@ export async function POST(request) {
       is_email_verified: false,
     };
 
-    // Save in runtime memory immediately so /radar updates right away
-    addRuntimeReport(newReport);
-
-    // Also persist to Supabase if configured
+    // Hanya ke database: laporan belum terverifikasi tidak boleh tampil di radar
     const supabase = getSupabaseClient();
     let savedToSupabase = false;
     if (supabase) {
       const { error } = await supabase.from('fraud_reports').insert([newReport]);
       if (!error) savedToSupabase = true;
       else console.warn('fraud_reports insert:', error.message);
+    }
+    if (!savedToSupabase) {
+      return NextResponse.json({ ok: false, error: 'Gagal menyimpan laporan, coba lagi.' }, { status: 503 });
     }
 
     // Bukti ke Supabase Storage (bucket privat, hanya service role). Nama file = kode laporan.
