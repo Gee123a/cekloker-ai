@@ -65,11 +65,7 @@ export default function Lapor() {
       {done ? (
         <div className="card" role="status">
           <h2 className="h2">Laporan {done.reportCode} diterima</h2>
-          <p className="mb">
-            {done.savedToSupabase
-              ? 'Tersimpan dan menunggu verifikasi sebelum tampil di Radar.'
-              : 'Hanya tersimpan sementara di server (database gagal menyimpan).'}
-          </p>
+          <p className="mb">Tersimpan dan menunggu verifikasi sebelum tampil di Radar.</p>
           {done.proofSent && <p className="mb">{done.proofSaved ? 'Bukti screenshot tersimpan secara privat.' : 'Bukti screenshot gagal disimpan.'}</p>}
           <div className="chips">
             <Link href="/radar" className="btn">Lihat Radar</Link>

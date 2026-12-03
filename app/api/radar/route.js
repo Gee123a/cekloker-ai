@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseClient, loadSeedData, getRuntimeData } from '../../../lib/backend';
+import { getSupabaseClient, loadSeedData } from '../../../lib/backend';
 import { normalizePhone } from '../../../lib/entities';
 
 const TYPE_MAP = {
@@ -41,10 +41,12 @@ export async function GET(request) {
 
   const supabase = getSupabaseClient();
   const { reports: seedReports, blacklist: seedBlacklist } = loadSeedData();
-  const { runtimeReports, runtimeBlacklist } = getRuntimeData();
 
   let rows = [];
   let feed = [];
+  // Seed hanya cadangan bila database GAGAL; hasil kosong tetap hasil yang sah
+  let rowsOk = false;
+  let feedOk = false;
   let source = 'Dataset Empiris Supabase (550 Laporan & 1.112 Blacklist)';
 
   if (supabase) {
@@ -63,14 +65,17 @@ export async function GET(request) {
       }
 
       const { data: blData, error: blErr } = await query;
-      const { data: repData } = await supabase
+      const { data: repData, error: repErr } = await supabase
         .from('fraud_reports')
         .select('report_code, suspect_contact, suspect_payment_account, fake_company_name, modus_category, reported_at, reporter_city')
         .eq('is_email_verified', true)
         .order('reported_at', { ascending: false })
         .limit(5);
 
-      if (!blErr && blData && blData.length > 0) {
+      rowsOk = !blErr && Array.isArray(blData);
+      feedOk = !repErr && Array.isArray(repData);
+
+      if (rowsOk) {
         source = 'Supabase PostgreSQL Live';
         rows = blData.map((b) => [
           TYPE_MAP[b.entity_type] || 'Lainnya',
@@ -85,7 +90,7 @@ export async function GET(request) {
         ]);
       }
 
-      if (repData && repData.length > 0) {
+      if (feedOk) {
         feed = repData.map((r) => [
           [r.suspect_payment_account, r.suspect_contact, r.fake_company_name].find((v) => v && v !== '-'),
           `${shortenModus(r.modus_category)} · ${r.reporter_city || 'Indonesia'}`,
@@ -96,9 +101,8 @@ export async function GET(request) {
     }
   }
 
-  if (rows.length === 0) {
-    const allBlacklist = [...runtimeBlacklist, ...seedBlacklist];
-    const filtered = allBlacklist.filter((item) => {
+  if (!rowsOk) {
+    const filtered = seedBlacklist.filter((item) => {
       const uiType = TYPE_MAP[item.entity_type] || 'Perusahaan';
       const matchType = filter === 'Semua' || uiType === filter;
       const matchQuery =
@@ -119,9 +123,8 @@ export async function GET(request) {
     ]);
   }
 
-  if (feed.length === 0) {
-    const allReports = [...runtimeReports, ...seedReports];
-    feed = allReports.slice(0, 5).map((r, i) => [
+  if (!feedOk) {
+    feed = seedReports.slice(0, 5).map((r, i) => [
       [r.suspect_payment_account, r.suspect_contact, r.fake_company_name].find((v) => v && v !== '-'),
       `${shortenModus(r.modus_category)} · ${r.reporter_city || 'Baru dilaporkan'}`,
     ]);
@@ -130,8 +133,8 @@ export async function GET(request) {
   return NextResponse.json({
     ok: true,
     source,
-    totalReports: 550 + runtimeReports.length,
-    totalBlacklist: 1112 + runtimeBlacklist.length,
+    totalReports: 550,
+    totalBlacklist: 1112,
     rows,
     feed,
   });
