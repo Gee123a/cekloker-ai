@@ -1,100 +1,149 @@
 import Link from 'next/link';
 import UploadBox from '../components/UploadBox';
-import { Circled } from '../components/Ink';
+import { Reveal, CountUp, Bar } from '../components/Fx';
 
-const STEPS = [
-  ['Unggah bukti', 'Screenshot chat WhatsApp, Telegram, atau poster loker. Bisa juga tempel teksnya.'],
-  ['Kami tandai', 'Kalimat yang mencurigakan ditandai, nomor dan rekening dicocokkan dengan laporan korban.'],
-  ['Baca hasilnya', 'Skor risiko, alasan di baliknya, dan apa yang sebaiknya kamu lakukan.'],
+const MODUS = [
+  ['Top up', 'Tugas review e-commerce', 'Dibayar kecil di awal, lalu disuruh top up saldo yang tak bisa ditarik.'],
+  ['Deposit', 'Like video & deposit', 'Komisi receh dari like YouTube, berujung setoran deposit.'],
+  ['Malware', 'APK “surat panggilan”', 'Undangan wawancara berisi file APK penyedot data.'],
+  ['Data KTP', 'Admin berkedok pinjol', 'Minta KTP dan selfie, lalu dipakai ajukan pinjaman atas namamu.'],
+  ['Biaya palsu', 'Loker BUMN & tiket travel', 'Mengaku rekrutmen resmi, minta biaya tes atau booking.'],
+  ['TPPO', 'Call center luar negeri', 'Gaji besar di luar negeri, berujung perdagangan orang.'],
 ];
 
-// [modus, sebelum, bagian yang ditandai, sesudah]
-const MODUS = [
-  ['Tugas review e-commerce', 'Tugas 1–3 sudah selesai kak. Untuk tugas berikutnya ', 'wajib top up Rp 150.000', ' dulu, nanti dikembalikan plus komisi.'],
-  ['Like video & deposit', 'Komisi Rp 10.000 per like sudah masuk ya. Mau ', 'naik level VIP? Deposit Rp 300.000', ' saja.'],
-  ['APK surat panggilan', 'Selamat, Anda lolos seleksi. ', 'Silakan unduh Surat_Panggilan.apk', ' untuk jadwal wawancara.'],
-  ['Admin berkedok pinjol', 'Untuk proses kontrak, ', 'kirim foto KTP dan selfie pegang KTP', ' ke admin HRD ya.'],
-  ['Loker BUMN & tiket travel', 'Peserta tes wajib ', 'transfer biaya akomodasi Rp 1.250.000', ' ke travel rekanan perusahaan.'],
-  ['Call center luar negeri', 'Kerja admin di Kamboja, ', 'gaji Rp 15 juta, tiket ditanggung', ', berangkat minggu depan tanpa tes.'],
+const STEPS = [
+  ['Upload bukti', 'Screenshot chat WhatsApp, Telegram, atau poster loker.'],
+  ['AI menganalisis', 'Membaca teks dari gambar dan mendeteksi pola manipulasi psikologis atau rekening mencurigakan.'],
+  ['Baca hasilnya', 'Skor risiko persentase instan, daftar tanda bahaya, dan langkah pencegahan aman.'],
 ];
 
 export default function Home() {
   return (
     <>
-      <section className="w hero-sec">
-        <div className="hero-grid">
+      <section className="w sec">
+        <div className="g2">
           <div>
-            <h1 className="hero">Cek dulu sebelum transfer.</h1>
-            <p className="lead">
-              Unggah screenshot chat atau poster lowongan. Kami tandai kalimat yang mencurigakan, cocokkan nomor dan rekening dengan laporan korban, lalu beri skor risikonya.
+            <span className="tag">Pendeteksi Penipuan Lowongan Kerja</span>
+            <h1 className="hero">Cek apakah loker ini penipuan</h1>
+            <p className="mu lead" style={{ marginBottom: 28 }}>
+              Unggah screenshot chat atau poster lowongan kerja. AI menganalisis isi pesan, mendeteksi indikasi penipuan, dan memberikan hasil dalam hitungan detik.
             </p>
-            <div className="card up"><UploadBox /></div>
-            <p className="sos-line">
-              Sudah terlanjur transfer atau kirim KTP? <Link href="/darurat" className="lnk">Buka langkah darurat</Link>
+            <div className="card">
+              <UploadBox />
+            </div>
+            <p className="sm mu" style={{ marginTop: 16 }}>
+              Sudah terlanjur transfer?{' '}
+              <Link href="/darurat" style={{ color: 'var(--red)', fontWeight: 600, textDecoration: 'underline' }}>
+                Buka bantuan darurat
+              </Link>
             </p>
           </div>
 
-          <figure className="specimen" aria-label="Contoh pemeriksaan chat lowongan">
-            <figcaption className="spec-cap">Contoh: chat dari nomor yang tidak kamu kenal</figcaption>
-            <div className="msgs sweep">
-              <div className="msg">
-                <p className="bub2">Halo kak, ada kerja online gaji <mark className="hl" style={{ '--d': '.4s' }}>Rp 500rb/hari</mark></p>
-                <span className="note">gaji segini buat like video? nggak wajar</span>
+          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+            <div className="hd">
+              <b>Contoh hasil pemeriksaan</b>
+              <span className="tag w2">Ilustrasi</span>
+            </div>
+            <div className="chat">
+              <div className="bub" style={{ animationDelay: '.3s' }}>
+                Halo kak, ada kerja online gaji <span className="hl">Rp 500rb/hari</span>
               </div>
-              <div className="msg">
-                <p className="bub2">Cukup like video YouTube, <mark className="hl" style={{ '--d': '.9s' }}>tanpa pengalaman</mark></p>
-                <span />
+              <div className="bub" style={{ animationDelay: '.9s' }}>
+                Cukup like video YouTube, tanpa pengalaman
               </div>
-              <div className="msg">
-                <p className="bub2">Untuk lanjut, silakan <mark className="hl" style={{ '--d': '1.4s' }}>transfer deposit Rp 200.000</mark> ke rekening a.n. pribadi</p>
-                <span className="note">minta uang di depan</span>
+              <div className="bub" style={{ animationDelay: '1.5s' }}>
+                Untuk lanjut, silakan <span className="hl">transfer deposit Rp 200.000</span> ke rekening ini
               </div>
             </div>
-            <div className="verdict">
-              <Circled><span className="score">87%</span></Circled>
-              <div>
-                <span className="stamp">Risiko tinggi</span>
-                <p className="mu sm">3 tanda bahaya, rekeningnya pernah dilaporkan</p>
+            <div style={{ padding: 20 }}>
+              <div className="rw" style={{ alignItems: 'center', gap: 16 }}>
+                <div className="n red" style={{ fontSize: 52 }}>
+                  <CountUp to={87} suffix="%" />
+                </div>
+                <div>
+                  <span className="stamp pop" style={{ fontSize: 16, padding: '6px 12px' }}>
+                    Risiko tinggi
+                  </span>
+                  <div className="mu sm">Kemungkinan besar penipuan</div>
+                </div>
+              </div>
+              <div style={{ margin: '16px 0' }}>
+                <Bar value={87} />
+              </div>
+              <div className="lst" style={{ fontSize: 15, gap: 10 }}>
+                {[
+                  'Komisi tidak wajar untuk pekerjaan ringan',
+                  'Diminta transfer deposit di awal',
+                  'Indikasi rekening nominee pribadi',
+                ].map((t, i) => (
+                  <div className="rw" key={t}>
+                    <span className="nm r">{i + 1}</span>
+                    <span>{t}</span>
+                  </div>
+                ))}
               </div>
             </div>
-          </figure>
+          </div>
         </div>
       </section>
 
-      <section className="w block">
-        <h2 className="sec-t">Cara kerjanya</h2>
-        <ol className="steps">
+      <section className="w" style={{ paddingBottom: 56 }}>
+        <h2 className="sec-t">Tiga langkah, tanpa ribet</h2>
+        <div className="gr">
           {STEPS.map(([t, d], i) => (
-            <li key={t}>
-              <span className="step-n">{i + 1}</span>
-              <h3>{t}</h3>
-              <p className="mu">{d}</p>
-            </li>
+            <Reveal key={t} delay={i * 100}>
+              <div className="card hv" style={{ height: '100%' }}>
+                <div className="n" style={{ fontSize: 36, color: 'var(--blue)' }}>
+                  {i + 1}
+                </div>
+                <h3 className="h2" style={{ margin: '10px 0 6px', fontSize: 22 }}>
+                  {t}
+                </h3>
+                <p className="mu">{d}</p>
+              </div>
+            </Reveal>
           ))}
-        </ol>
-      </section>
-
-      <section className="w block">
-        <h2 className="sec-t">Kalimat yang sering dipakai penipu</h2>
-        <p className="lead" style={{ marginBottom: 0 }}>Kalau chat yang kamu terima mirip salah satu ini, berhenti dulu dan cek.</p>
-        <ul className="modus">
-          {MODUS.map(([t, pre, hl, post]) => (
-            <li key={t}>
-              <h3>{t}</h3>
-              <blockquote>“{pre}<mark className="hl">{hl}</mark>{post}”</blockquote>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="w block-last">
-        <div className="sos">
-          <div>
-            <h2 className="h2">Sudah terlanjur transfer atau kirim data?</h2>
-            <p>Makin cepat kamu hubungi bank dan OJK, makin besar peluang dananya bisa diblokir.</p>
-          </div>
-          <Link href="/darurat" className="btn r l">Buka langkah darurat</Link>
         </div>
+      </section>
+
+      <section className="w" style={{ paddingBottom: 56 }}>
+        <h2 className="sec-t">Modus yang paling sering</h2>
+        <div className="gr">
+          {MODUS.map(([tag, t, d], i) => (
+            <Reveal key={t} delay={(i % 3) * 100}>
+              <div className="card hv" style={{ height: '100%', padding: 20 }}>
+                <span className="tag r">{tag}</span>
+                <h3 style={{ fontSize: 19, margin: '10px 0 6px' }}>{t}</h3>
+                <p className="mu">{d}</p>
+              </div>
+            </Reveal>
+          ))}
+        </div>
+      </section>
+
+      <section className="w" style={{ paddingBottom: 72 }}>
+        <Reveal>
+          <div
+            className="card"
+            style={{
+              background: 'var(--navy)',
+              color: '#fff',
+              textAlign: 'center',
+              padding: '56px 24px',
+              border: 0,
+            }}
+          >
+            <h2 className="sec-t" style={{ marginBottom: 12 }}>
+              Ragu sama tawaran kerja?
+            </h2>
+            <p style={{ fontSize: 19, margin: '0 0 24px' }}>
+              Cek dulu sebelum transfer atau kirim foto KTP.
+            </p>
+            <Link href="/scanner" className="btn l w2">
+              Cek Loker Sekarang
+            </Link>
+          </div>
+        </Reveal>
       </section>
     </>
   );
