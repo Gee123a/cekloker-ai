@@ -33,6 +33,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
     # Mengunduh Node.js versi 20 LTS
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -57,7 +58,8 @@ jobs:
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
             echo "package.json not yet merged into this branch; skipping npm install/build."
-          fi# L53-57 : MENGENCEK apakah package.json masih ada (ga kehapus)
+          fi
+    # L53-57 : MENGECEK apakah package.json masih ada (ga kehapus)
     #L66 menjalankan npm ci (sama kek npm install)
       - name: Install Dependencies
         if: steps.check_pkg.outputs.exists == 'true'
@@ -66,7 +68,7 @@ jobs:
             npm ci
           else
             npm install
-            #L76 : MENGECEK TYPE  fi
+          fi
 
     #L75 mengecek tipe data Typescript
       - name: Run TypeScript Typecheck
