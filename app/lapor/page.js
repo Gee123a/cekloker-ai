@@ -1,164 +1,94 @@
 'use client';
+
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+
+// Harus sama dengan kunci MODUS_NORMALIZE di app/api/report/route.js
+const MODUS = ['Tugas review e-commerce', 'Like video & deposit', 'APK surat panggilan', 'Admin berkedok pinjol', 'Loker BUMN & tiket travel', 'Call center luar negeri', 'Lainnya'];
+const PLATFORMS = ['WhatsApp', 'Telegram', 'SMS', 'Instagram DM', 'Facebook Jobs', 'Threads', 'LinkedIn InMail'];
+const EMPTY = { entity: '', modus: MODUS[0], platform: PLATFORMS[0], city: '', loss: '', chronology: '' };
+
+function guessModus(text) {
+  const t = String(text).toLowerCase();
+  const rules = [[/apk/, 2], [/pinjol/, 3], [/bumn|pertamina|travel/, 4], [/kamboja|luar negeri/, 5], [/like|subscribe/, 1], [/review|commerce/, 0]];
+  return MODUS[rules.find(([re]) => re.test(t))?.[1] ?? MODUS.length - 1];
+}
 
 export default function Lapor() {
-  const [done, setDone] = useState(false);
-  const [reportCode, setReportCode] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [file, setFile] = useState('');
-  const [modus, setModus] = useState('Tugas review e-commerce');
-  const [entity, setEntity] = useState('');
-  const [loss, setLoss] = useState('');
-  const [chronology, setChronology] = useState('');
+  const [form, setForm] = useState(EMPTY);
+  const [sending, setSending] = useState(false);
+  const [done, setDone] = useState(null);
   const [err, setErr] = useState('');
+  const [proof, setProof] = useState(null);
 
-  const handleSubmit = async (e) => {
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem('cl_report'));
+      if (saved) setForm((f) => ({ ...f, entity: saved.entity, modus: guessModus(saved.modus) }));
+    } catch {}
+  }, []);
+
+  const field = (name) => ({
+    id: name,
+    className: 'in',
+    value: form[name],
+    onChange: (e) => setForm({ ...form, [name]: e.target.value }),
+  });
+
+  const submit = async (e) => {
     e.preventDefault();
-    setSubmitting(true);
+    setSending(true);
     setErr('');
     try {
-      const res = await fetch('/api/report', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          modus,
-          entity,
-          loss,
-          chronology,
-          fileName: file,
-        }),
-      });
-      const data = await res.json();
-      if (!data?.ok) {
-        setErr(data?.error || 'Gagal mengirim laporan.');
-        setSubmitting(false);
-        return;
+      let init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) };
+      if (proof) {
+        const body = new FormData();
+        for (const [k, v] of Object.entries(form)) body.append(k, v);
+        body.append('proof', proof);
+        init = { method: 'POST', body };
       }
-      setReportCode(data.reportCode || 'REP-0551');
-      setDone(true);
-    } catch {
-      setReportCode('REP-0551');
-      setDone(true);
+      const res = await fetch('/api/report', init);
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error);
+      setDone(json);
+      try { sessionStorage.removeItem('cl_report'); } catch {}
+    } catch (e2) {
+      setErr(e2.message || 'Gagal mengirim laporan. Coba lagi.');
     } finally {
-      setSubmitting(false);
+      setSending(false);
     }
   };
 
-  if (done) {
-    return (
-      <section className="w sec">
-        <div className="card pop" style={{ maxWidth: 560, margin: '40px auto', textAlign: 'center', padding: 40 }}>
-          <div className="ok">✓</div>
-          <span className="tag" style={{ marginBottom: 10 }}>Kode Laporan: {reportCode}</span>
-          <h1 className="ttl" style={{ fontSize: 30, margin: '8px 0 10px' }}>Laporan terkirim</h1>
-          <p className="mu" style={{ marginBottom: 24 }}>Terima kasih. Laporanmu sudah masuk ke sistem backend dan langsung ditambahkan ke Radar Blacklist.</p>
-          <div className="chips" style={{ justifyContent: 'center', marginBottom: 0 }}>
+  return (
+    <section className="w sec" style={{ maxWidth: 720 }}>
+      <h1 className="ttl">Laporkan penipuan loker</h1>
+      {done ? (
+        <div className="card" role="status">
+          <h2 className="h2">Laporan {done.reportCode} diterima</h2>
+          <p className="mb">Tersimpan dan menunggu verifikasi sebelum tampil di Radar.</p>
+          {done.proofSent && <p className="mb">{done.proofSaved ? 'Bukti screenshot tersimpan secara privat.' : 'Bukti screenshot gagal disimpan.'}</p>}
+          <div className="chips">
             <Link href="/radar" className="btn">Lihat Radar</Link>
-            <Link href="/" className="btn k">Kembali ke beranda</Link>
-            <button
-              type="button"
-              className="btn k"
-              onClick={() => {
-                setDone(false);
-                setFile('');
-                setEntity('');
-                setLoss('');
-                setChronology('');
-              }}
-            >
-              Buat laporan lain
-            </button>
+            <button type="button" className="btn k" onClick={() => { setDone(null); setForm(EMPTY); setProof(null); }}>Lapor lagi</button>
           </div>
         </div>
-      </section>
-    );
-  }
-
-  return (
-    <section className="w sec">
-      <span className="tag r">Lapor Kasus</span>
-      <h1 className="ttl">Laporkan penipuan loker</h1>
-      <p className="mu lead">Laporanmu masuk ke radar dan membantu pelamar lain terhindar dari penipu yang sama.</p>
-      <div className="split s21">
-        <form className="card fld" onSubmit={handleSubmit}>
+      ) : (
+        <form className="card fld" onSubmit={submit}>
+          <div><label className="lbl" htmlFor="entity">Nomor, rekening, atau nama perusahaan</label><input {...field('entity')} required maxLength={120} /></div>
+          <div><label className="lbl" htmlFor="modus">Modus</label><select {...field('modus')}>{MODUS.map((m) => <option key={m}>{m}</option>)}</select></div>
+          <div><label className="lbl" htmlFor="platform">Dihubungi lewat</label><select {...field('platform')}>{PLATFORMS.map((p) => <option key={p}>{p}</option>)}</select></div>
+          <div><label className="lbl" htmlFor="city">Kota (opsional)</label><input {...field('city')} maxLength={60} /></div>
+          <div><label className="lbl" htmlFor="loss">Kerugian dalam rupiah (opsional)</label><input {...field('loss')} inputMode="numeric" /></div>
+          <div><label className="lbl" htmlFor="chronology">Kronologi</label><textarea {...field('chronology')} required rows={5} maxLength={3000} /></div>
           <div>
-            <label className="lbl" htmlFor="mod">Jenis modus</label>
-            <select id="mod" className="in" value={modus} onChange={(e) => setModus(e.target.value)}>
-              <option>Tugas review e-commerce</option>
-              <option>Like video &amp; deposit</option>
-              <option>APK surat panggilan</option>
-              <option>Admin berkedok pinjol</option>
-              <option>Loker BUMN &amp; tiket travel</option>
-              <option>Call center luar negeri</option>
-              <option>Lainnya</option>
-            </select>
-          </div>
-          <div>
-            <label className="lbl" htmlFor="no">Nomor, rekening, atau nama perusahaan</label>
-            <input
-              id="no"
-              className="in"
-              required
-              value={entity}
-              onChange={(e) => setEntity(e.target.value)}
-              placeholder="Contoh: 08211758183 atau Mandiri - 883056365"
-            />
-          </div>
-          <div>
-            <label className="lbl" htmlFor="rg">Kerugian (Rp)</label>
-            <input
-              id="rg"
-              className="in"
-              inputMode="numeric"
-              value={loss}
-              onChange={(e) => setLoss(e.target.value)}
-              placeholder="0"
-            />
-          </div>
-          <div>
-            <label className="lbl" htmlFor="kr">Kronologi singkat</label>
-            <textarea
-              id="kr"
-              className="in"
-              rows={5}
-              required
-              value={chronology}
-              onChange={(e) => setChronology(e.target.value)}
-              placeholder="Ceritakan bagaimana kamu dihubungi dan apa yang diminta"
-            />
-          </div>
-          <div>
-            <span className="lbl">Bukti (opsional)</span>
-            <label className="drop" htmlFor="bk" style={{ padding: 24 }}>
-              <b>{file || 'Unggah screenshot chat atau bukti transfer'}</b>
-              <input id="bk" type="file" accept="image/*" hidden onChange={(e) => setFile(e.target.files[0]?.name || '')} />
-            </label>
+            <label className="lbl" htmlFor="proof">Screenshot bukti (opsional, maks 5 MB)</label>
+            <input id="proof" type="file" className="in" accept="image/png,image/jpeg,image/webp" onChange={(e) => setProof(e.target.files?.[0] || null)} />
+            <p className="mu sm">Disimpan privat, tidak tampil di Radar.</p>
           </div>
           {err && <p className="err" role="alert">{err}</p>}
-          <label className="rw" style={{ alignItems: 'center' }}>
-            <input type="checkbox" required style={{ width: 20, height: 20 }} />
-            <span>Saya menyatakan laporan ini benar</span>
-          </label>
-          <button type="submit" className="btn r l" disabled={submitting}>
-            {submitting ? 'Mengirim ke Radar…' : 'Kirim Laporan'}
-          </button>
+          <button type="submit" className="btn r" disabled={sending}>{sending ? 'Mengirim…' : 'Kirim laporan'}</button>
         </form>
-        <div className="lst" style={{ gap: 24 }}>
-          <div className="card tint">
-            <h2 className="h2" style={{ fontSize: 22 }}>Setelah kamu lapor</h2>
-            <div className="lst" style={{ gap: 12 }}>
-              {['Laporan disimpan ke database', 'Masuk ke Radar Blacklist', 'Pelamar lain jadi waspada'].map((t, i) => (
-                <div className="rw" key={t}><span className="nm">{i + 1}</span><span>{t}</span></div>
-              ))}
-            </div>
-          </div>
-          <div className="card">
-            <b>Sudah kehilangan uang?</b>
-            <p className="mu" style={{ marginTop: 6 }}>Laporkan juga ke cekrekening.id, patrolisiber.id, atau kantor polisi terdekat.</p>
-          </div>
-        </div>
-      </div>
+      )}
     </section>
   );
 }

@@ -1,125 +1,108 @@
 'use client';
+
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { supabaseBrowser } from '../../lib/supabase-browser';
 
-const FALLBACK_DATA = [
-  ['Perusahaan', 'Shopee Task Partnership', 'Tugas review e-commerce', 62],
-  ['Perusahaan', 'PT Samudera Logistik Indo', 'APK surat panggilan', 51],
-  ['Rekening', 'Mandiri - 883056365', 'APK surat panggilan', 1],
-  ['Nomor', '08211758183', 'APK surat panggilan', 1],
-  ['Rekening', 'BRI - 109088086', 'Ketik dokumen berbayar', 1],
-];
-const FALLBACK_FEED = [
-  ['BRI - 109088086', 'Ketik dokumen berbayar · Bandung'],
-  ['BRI - 554794021', 'Like & deposit · Tangerang'],
-  ['Mandiri - 883056365', 'APK surat panggilan · Medan'],
-];
 const FILTERS = ['Semua', 'Nomor', 'Rekening', 'Perusahaan'];
+const rupiah = (n) => (n ? `Rp ${Number(n).toLocaleString('id-ID')}` : '-');
+const statusLabel = (s) => (s === 'Unverified Scan' ? 'Belum diverifikasi' : s);
 
 export default function Radar() {
-  const [q, setQ] = useState('');
-  const [f, setF] = useState('Semua');
-  const [rows, setRows] = useState(FALLBACK_DATA);
-  const [feed, setFeed] = useState(FALLBACK_FEED);
-  const [meta, setMeta] = useState('1.112 Blacklist · 550 Laporan');
-  const [loading, setLoading] = useState(false);
+  const [q, setQ] = useState(null); // null sampai ?q= terbaca
+  const [filter, setFilter] = useState('Semua');
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState('');
+  const [tick, setTick] = useState(0); // naik tiap ada perubahan di database
+  const [live, setLive] = useState(false);
+
+  // Supabase Realtime hanya jadi sinyal: data tetap diambil lewat /api/radar supaya aturan tampilan server berlaku
+  useEffect(() => {
+    const supabase = supabaseBrowser();
+    if (!supabase) return;
+    const channel = supabase
+      .channel('radar')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'blacklist_entities' }, () => setTick((n) => n + 1))
+      .subscribe((status) => setLive(status === 'SUBSCRIBED'));
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    setLoading(true);
-    const params = new URLSearchParams({ q: q.trim(), filter: f, limit: '30' });
-    fetch(`/api/radar?${params.toString()}`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (!active || !data?.ok) return;
-        setRows(data.rows || []);
-        if (data.feed?.length) setFeed(data.feed);
-        setMeta(`${data.totalBlacklist || 1112} Blacklist · ${data.totalReports || 550} Laporan`);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => { active = false; };
-  }, [q, f]);
+    setQ(new URLSearchParams(window.location.search).get('q') || '');
+  }, []);
+
+  useEffect(() => {
+    if (q === null) return;
+    const ctl = new AbortController();
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/radar?${new URLSearchParams({ q, filter })}`, { signal: ctl.signal });
+        const json = await res.json();
+        if (!res.ok || !json.ok) throw new Error();
+        setData(json);
+        setErr('');
+      } catch (e) {
+        if (e.name !== 'AbortError') setErr('Gagal memuat data radar. Coba lagi.');
+      }
+    }, 250);
+    return () => {
+      clearTimeout(t);
+      ctl.abort();
+    };
+  }, [q, filter, tick]);
 
   return (
     <section className="w sec">
-      <span className="tag">Radar Blacklist</span>
-      <h1 className="ttl">Cek nomor atau rekening</h1>
-      <p className="mu lead">Cari dulu sebelum kamu transfer. Terhubung dengan 1.112 entitas blacklist &amp; 550 laporan korban.</p>
+      <h1 className="ttl">Radar Blacklist</h1>
+      <p className="lead">Cari nomor, rekening, atau perusahaan yang pernah dilaporkan.</p>
 
-      <div className="card mb" style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-        <input
-          className="in"
-          style={{ flex: 1, minWidth: 240 }}
-          aria-label="Cari"
-          placeholder="Ketik nomor WA (mis. 0821), rekening (mis. Mandiri / BRI), atau nama PT"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        <button
-          type="button"
-          className="btn"
-          onClick={() => document.querySelector('.tbl')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-        >
-          {loading ? 'Mencari…' : 'Cari'}
-        </button>
+      <label className="lbl" htmlFor="q">Cari entitas</label>
+      <input id="q" type="search" className="in mb" value={q || ''} onChange={(e) => setQ(e.target.value)} placeholder="0812…, 228959768, atau nama PT" />
+      <div className="chips">
+        {FILTERS.map((f) => (
+          <button key={f} type="button" aria-pressed={filter === f} className={`chip ${filter === f ? 'on' : ''}`} onClick={() => setFilter(f)}>{f}</button>
+        ))}
       </div>
 
-      <div className="split s21">
-        <div className="card">
-          <div className="chips">
-            {FILTERS.map((x) => (
-              <button key={x} type="button" className={`chip ${f === x ? 'on' : ''}`} onClick={() => setF(x)}>
-                {x}
-              </button>
-            ))}
-            <span className="tag w2" style={{ marginLeft: 'auto' }}>{meta}</span>
-          </div>
-          <div className="sc">
-            <table className="tbl">
-              <thead><tr><th>Jenis</th><th>Data</th><th>Modus</th><th>Laporan</th></tr></thead>
-              <tbody>
-                {rows.map(([j, d, m, n], idx) => (
-                  <tr key={`${d}-${idx}`} className="ro">
-                    <td>{j}</td>
-                    <td className="m">{d}</td>
-                    <td>{m}</td>
-                    <td><span className="tag r">{n}</span></td>
+      {err && <p className="err" role="alert">{err}</p>}
+
+      <div className="card mb">
+        <div className="sc">
+          <table className="tbl">
+            <thead><tr><th>Entitas</th><th>Tipe</th><th>Modus</th><th>Laporan</th><th>Kerugian</th><th>Status</th></tr></thead>
+            <tbody>
+              {!data ? (
+                <tr><td colSpan={6} className="mu">Memuat…</td></tr>
+              ) : data.rows.length === 0 ? (
+                <tr><td colSpan={6} className="mu">Tidak ditemukan. Belum tercatat bukan berarti aman.</td></tr>
+              ) : (
+                data.rows.map(([type, label, modus, count, loss, status], i) => (
+                  <tr key={`${label}-${i}`} className="ro">
+                    <td className="m">{type === 'Perusahaan' ? <Link href={`/radar/trail?company=${encodeURIComponent(label)}`}>{label}</Link> : label}</td><td>{type}</td><td>{modus}</td><td>{count}</td><td>{rupiah(loss)}</td>
+                    <td><span className={`tag ${/Unverified|Investigation/.test(status) ? 'w2' : 'r'}`}>{statusLabel(status)}</span></td>
                   </tr>
-                ))}
-                {rows.length === 0 && (
-                  <tr><td colSpan={4} style={{ padding: '32px 10px', textAlign: 'center' }}>
-                    <b>Tidak ditemukan di blacklist.</b>
-                    <p className="mu" style={{ margin: '6px 0 16px' }}>Ini belum tentu aman, penipu sering ganti nomor.</p>
-                    <Link href="/scanner" className="btn">Periksa dengan AI Scanner</Link>
-                  </td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
-
-        <div className="lst" style={{ gap: 24 }}>
-          <div className="card tint">
-            <h2 className="h2" style={{ fontSize: 22 }}>Baru dilaporkan</h2>
-            <div className="lst" style={{ gap: 12 }}>
-              {feed.map(([a, b], idx) => (
-                <div className="rw" key={`${a}-${idx}`}>
-                  <span className="dot" />
-                  <span><b className="m">{a}</b><br /><span className="mu sm">{b}</span></span>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="card">
-            <b>Menemukan penipu baru?</b>
-            <p className="mu" style={{ margin: '6px 0 14px' }}>Laporanmu langsung masuk ke Radar Blacklist dan membantu pelamar lain.</p>
-            <Link href="/lapor" className="btn r">Laporkan sekarang</Link>
-          </div>
-        </div>
+        {data && <p className="mu sm">Sumber: {data.source}{live ? ' · Realtime aktif' : ''}</p>}
       </div>
+
+      {data?.feed?.length > 0 && (
+        <div className="card mb">
+          <h2 className="h2">Laporan terbaru</h2>
+          <div className="lst">
+            {data.feed.map(([who, what], i) => (
+              <div key={i}><b className="m">{who}</b> <span className="mu">{what}</span></div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <Link href="/lapor" className="btn r">Laporkan kasus</Link>
     </section>
   );
 }
