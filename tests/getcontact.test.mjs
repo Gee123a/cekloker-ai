@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { classifyTags, lookupFraud, readFlags, saveFlag } from '../lib/getcontact.js';
+import { classifyTags, lookupFraud, lookupNew, readFlags, saveFlag } from '../lib/getcontact.js';
 
 const tags = (...list) => ({ result: { tags: list.map((tag) => ({ tag })) } });
 const dir = mkdtempSync(join(tmpdir(), 'getcontact-test-'));
@@ -192,8 +192,9 @@ test('scan: skor tidak membaca flag GetContact, auto-save tetap dari skor AI', (
   assert.ok(scoreLine, 'baris skor ada');
   assert.doesNotMatch(scoreLine, /extFlags|readFlags/);
   assert.match(src, /if \(base64Data && aiScore >= 85\)/);
-  assert.match(src, /if \(getcontactEnabled\(\) && unchecked\)/);
-  assert.equal(src.match(/await lookupFraud\(/g).length, 1);
+  // Lookup hanya lewat lookupNew (dibatasi 3 per scan), tidak pernah langsung
+  assert.match(src, /if \(getcontactEnabled\(\)\) extFlags\.push/);
+  assert.doesNotMatch(src, /lookupFraud/);
 });
 
 test('semua tag mentah tersimpan lokal, di folder file flag', async () => {
@@ -230,4 +231,12 @@ test('request bersamaan untuk nomor sama hanya satu lookup', async () => {
   const slow = async () => { calls++; return { stdout: JSON.stringify(tags('penipu')) }; };
   await Promise.all([lookupFraud('081277770301', slow), lookupFraud('+6281277770301', slow)]);
   assert.equal(calls, 1);
+});
+
+test('scan mengecek tiap nomor, bukan hanya yang pertama, maks. 3', async () => {
+  const asked = [];
+  const lookup = async (p) => (asked.push(p), { fraudTags: p === 'b' ? 2 : 0, categories: ['spam'] });
+  const found = await lookupNew(['a', 'a', 'b', 'c', 'd', 'e'], [{ phone: 'c' }], null, lookup);
+  assert.deepEqual(asked, ['a', 'b', 'd']);
+  assert.deepEqual(found, [{ phone: 'b', fraud_tags: 2, categories: ['spam'] }]);
 });
