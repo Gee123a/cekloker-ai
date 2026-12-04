@@ -11,6 +11,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+ # sebelum menyentuh cekloker.uccca.site, nguji npm run build buat mastiin gada yg error
   build-and-validate:
     name: Validate Build Before Deployment
     runs-on: ubuntu-latest
@@ -44,8 +45,9 @@ jobs:
             fi
           else
             echo "Infrastructure-only commit detected (no package.json yet)."
-          fi
+            # jika job sebelumnya berhasil (centang biru), lanjut de ployfi
 
+  #51-bawah, pengecekan kredensial SSH dan ngirim ke server
   deploy-cloudpanel:
     name: SSH Deploy & PM2 Reload on CloudPanel VPS
     needs: build-and-validate
@@ -53,13 +55,16 @@ jobs:
     timeout-minutes: 10
 
     steps:
+      #mbuka secret
       - name: Check VPS Secrets Availability
         id: check_secrets
         env:
           VPS_HOST: ${{ secrets.SSH_HOST }}
           VPS_USER: ${{ secrets.SSH_USER }}
           VPS_SSH_KEY: ${{ secrets.SSH_KEY || secrets.SSH_PASSWORD }}
-        run: |
+
+        #kalo suda dicek dan ada, maka status :"conf true"
+        run:
           if [ -n "$VPS_HOST" ] && [ -n "$VPS_USER" ] && [ -n "$VPS_SSH_KEY" ]; then
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
@@ -67,16 +72,25 @@ jobs:
             echo "::notice::VPS SSH secrets (VPS_HOST, VPS_USER, VPS_SSH_KEY) are not configured yet in GitHub Settings -> Secrets. Skipping live SSH step."
           fi
 
+      #login SSH ke clodpanel
       - name: Deploy to CloudPanel VPS (103.103.138.174 / cekloker.uccca.site)
         if: steps.check_secrets.outputs.configured == 'true'
+        #pake alat namanya apple boi
         uses: appleboy/ssh-action@v1.0.3
         with:
+        #nah dia pake ssh secret tadi
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
           password: ${{ secrets.SSH_PASSWORD }}
           port: ${{ secrets.SSH_PORT || 22 }}
-          script: |
+          # /home/ucca-cekloker/htdocs/... masuk ke dalam folder website di cloudpanel
+          # git fetch origin main : ngambil kodingan terbaru 
+          # git reset -- hard origin/main 
+          # untuk ngatur ulang branch local kita agar sama persis dengan branch main di server
+
+          # npmci dan npmrunbuild : install package dan compile ulang di server vps
+          script:
             set -e
             APP_DIR="${{ secrets.SSH_APP_DIR || '/home/uccca-cekloker/htdocs/cekloker.uccca.site' }}"
             cd "$APP_DIR"

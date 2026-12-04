@@ -29,14 +29,14 @@ jobs:
       NEXT_PUBLIC_APP_URL: 'https://cekloker.uccca.site'
 
     steps:
+    # Mengunduh seluruh kodingan dari GitHub ke komputer virtual L22
       - name: Checkout Repository
         uses: actions/checkout@v4
-
-      - name: Setup Node.js 20 LTS
+    # Mengunduh Node.js versi 20 LTS
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-
+    #L40-50 : MENGECEK apakah tabel database dan seed.sql masih ada (ga kehapus)
       - name: Verify Supabase SQL Schema & Seed Contracts
         run: |
           echo "Checking Supabase migration and seed files..."
@@ -57,8 +57,8 @@ jobs:
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
             echo "package.json not yet merged into this branch; skipping npm install/build."
-          fi
-
+          fi# L53-57 : MENGENCEK apakah package.json masih ada (ga kehapus)
+    #L66 menjalankan npm ci (sama kek npm install)
       - name: Install Dependencies
         if: steps.check_pkg.outputs.exists == 'true'
         run: |
@@ -66,8 +66,9 @@ jobs:
             npm ci
           else
             npm install
-          fi
+            #L76 : MENGECEK TYPE  fi
 
+    #L75 mengecek tipe data Typescript
       - name: Run TypeScript Typecheck
         if: steps.check_pkg.outputs.exists == 'true'
         run: |
@@ -77,6 +78,7 @@ jobs:
             echo "No tsconfig.json found; skipping tsc."
           fi
 
+    #L86n mengecek kerapian code
       - name: Run Next.js Linter
         if: steps.check_pkg.outputs.exists == 'true'
         run: |
@@ -86,6 +88,7 @@ jobs:
             echo "Next.js app/pages directory not merged yet; skipping lint."
           fi
 
+    #L96 npm run build membungkus app jadi versi produksi
       - name: Build Next.js Production Bundle
         if: steps.check_pkg.outputs.exists == 'true'
         run: |
@@ -94,3 +97,5 @@ jobs:
           else
             echo "Next.js app/pages directory not merged yet; skipping next build."
           fi
+
+# kalo uda dicek semua lancar, muncul centang biru di PR/commit
