@@ -98,7 +98,7 @@ Browser ──HTTPS──▶ Nginx ──▶ Next.js (PM2, port 3080) ──▶ 
 | Database | Supabase PostgreSQL dengan Row Level Security |
 | Auth | Supabase Auth (login Google untuk riwayat scan, login admin) |
 | Realtime | Supabase Realtime pada `blacklist_entities` |
-| Storage | Supabase Storage, bucket privat `report-evidence` |
+| Storage | Supabase Storage, bucket privat `report-evidence` dan `scan-images` |
 | OCR admin | Python, RapidOCR (`cv-service/`) |
 | Email | Nodemailer + Purelymail SMTP |
 | Server | VPS dengan CloudPanel, Nginx, PM2, SSL Let's Encrypt |
@@ -194,6 +194,7 @@ cv-service/.venv/bin/pip install -r cv-service/requirements.txt
 | `imported_messages` | teks screenshot yang ditinjau admin (hanya service role) |
 | `profiles` | profil pengguna Supabase Auth |
 | `report-evidence` (Storage) | screenshot bukti laporan, privat |
+| `scan-images` (Storage) | screenshot yang di-scan pengguna login, privat, hanya bisa dibaca pemiliknya |
 
 Pengamanan: Row Level Security, rate limit pada endpoint scan, cek, dan lapor, pemeriksaan isi file gambar (maks. 5 MB), serta cek role admin di server.
 

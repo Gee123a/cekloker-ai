@@ -12,8 +12,8 @@ const DEFAULT_RESULT = {
   modus: 'Tugas review e-commerce',
   engine: 'Hybrid Radar Matcher (550 Kasus Empiris)',
   rows: [
-    ['Nomor WA', '0821-1758-183', 'Tercatat di Blacklist', true, '/radar'],
-    ['Rekening', 'Mandiri - 883056365 a.n. Pribadi', 'Cocok REP-0044', true, '/radar'],
+    ['Nomor WA', '0821-1758-183', 'Sudah dilaporkan', true, '/radar'],
+    ['Rekening', 'Mandiri - 883056365 a.n. Pribadi', 'Sudah dilaporkan', true, '/radar'],
     ['Perusahaan', 'PT Samudera Logistik Indo', '51 laporan terkait', true, '/radar'],
     ['Data diminta', 'Foto KTP + deposit / file .APK', 'Bahaya Tinggi', true, null],
   ],
@@ -194,7 +194,7 @@ export default function Hasil() {
           <h2 className="h2">Data yang ditemukan</h2>
           <div className="sc">
             <table className="tbl">
-              <thead><tr><th>Jenis</th><th>Isi</th><th>Radar</th></tr></thead>
+              <thead><tr><th>Jenis</th><th>Isi</th><th>Hasil cek</th></tr></thead>
               <tbody>
                 {(res.rows || DEFAULT_RESULT.rows).length > 0 ? (
                   (res.rows || DEFAULT_RESULT.rows).map(([j, v, t, red, href], idx) => (
@@ -219,6 +219,7 @@ export default function Hasil() {
               </tbody>
             </table>
           </div>
+          <p className="mu sm" style={{ marginBottom: 0 }}>“Belum ada laporan” bukan berarti aman. Tetap verifikasi lewat kanal resmi.</p>
         </div>
       </Reveal>
 
