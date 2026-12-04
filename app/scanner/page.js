@@ -1,28 +1,27 @@
 import UploadBox from '../../components/UploadBox';
 
-export const metadata = { title: 'AI Scanner — CekLoker.ai' };
+export const metadata = { title: 'Scan loker — CekLoker.ai' };
 
 const CHECKS = [
-  'Komisi atau gaji yang tidak masuk akal',
-  'Permintaan deposit atau top up berjenjang',
-  'Rekening atas nama pribadi',
-  'Permintaan foto KTP dan selfie',
-  'Kecocokan dengan blacklist laporan korban',
+  ['Gaji atau komisi yang ', 'nggak masuk akal', ' untuk kerjaan ringan'],
+  ['Permintaan ', 'deposit atau top up', ', apalagi berjenjang'],
+  ['Rekening tujuan ', 'atas nama pribadi', ', bukan perusahaan'],
+  ['Permintaan ', 'foto KTP dan selfie', ' sebelum ada kontrak'],
+  ['Nomor dan rekening yang ', 'pernah dilaporkan', ' korban lain'],
 ];
 
 export default function Scanner() {
   return (
     <section className="w sec">
-      <span className="tag">AI Scanner</span>
       <h1 className="ttl">Periksa loker yang mencurigakan</h1>
-      <p className="mu lead">Unggah buktinya, kami baca isinya lalu beri skor risiko beserta alasannya.</p>
+      <p className="lead">Unggah screenshot atau tempel teks chatnya. Kami baca isinya, lalu beri skor risiko beserta alasannya.</p>
       <div className="split">
         <div className="card"><UploadBox withNote /></div>
         <div className="card tint">
-          <h2 className="h2">Yang kami periksa</h2>
-          <div className="lst">
-            {CHECKS.map((t, i) => (<div className="rw" key={t}><span className="nm">{i + 1}</span><span>{t}</span></div>))}
-          </div>
+          <h2 className="h2">Yang kami cari</h2>
+          <ul className="flags">
+            {CHECKS.map(([a, b, c]) => (<li key={b}>{a}<mark className="hl">{b}</mark>{c}</li>))}
+          </ul>
         </div>
       </div>
     </section>
