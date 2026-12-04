@@ -88,7 +88,7 @@ export default function Radar() {
             </tbody>
           </table>
         </div>
-        {data && <p className="mu sm">Sumber: {data.source}{live ? ' · Realtime aktif' : ''}</p>}
+        {data && <p className="mu sm" style={{ marginTop: 12 }}>Sumber: {data.source}{live && <> <span className="tag" style={{ marginLeft: 8 }}>Realtime aktif</span></>}</p>}
       </div>
 
       {data?.feed?.length > 0 && (
