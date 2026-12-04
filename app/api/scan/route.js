@@ -154,6 +154,26 @@ Kembalikan HANYA format JSON valid tanpa tanda backtick atau blok markdown:
   return { ...parsed, engine: `Google Gemini Vision AI (${modelName})` };
 }
 
+/**
+ * Simpan log scan. Bila ada token login yang sah, scan ditautkan ke user (untuk /riwayat).
+ */
+async function saveScan(supabase, token, row) {
+  if (token) {
+    const { data } = await supabase.auth.getUser(token);
+    const user = data?.user;
+    if (user?.email) {
+      // scam_scans.user_id merujuk profiles: pastikan barisnya ada tanpa menimpa yang lama
+      const { error } = await supabase
+        .from('profiles')
+        .upsert({ id: user.id, email: user.email }, { onConflict: 'id', ignoreDuplicates: true });
+      if (error) console.warn('profiles:', error.message);
+      else row.user_id = user.id;
+    }
+  }
+  const { error } = await supabase.from('scam_scans').insert([row]);
+  if (error) console.warn('scam_scans:', error.message);
+}
+
 export async function POST(request) {
   if (limited(request, 'scan', 10, 60_000)) {
     return NextResponse.json({ ok: false, error: 'Terlalu banyak permintaan. Coba lagi satu menit lagi.' }, { status: 429 });
@@ -435,19 +455,14 @@ export async function POST(request) {
     }
 
     if (supabase) {
-      supabase
-        .from('scam_scans')
-        .insert([
-          {
-            ocr_extracted_text: extracted_text.slice(0, 5000),
-            risk_score: score,
-            risk_status,
-            primary_modus: modus,
-            summary_id: stamp,
-          },
-        ])
-        .then(() => {})
-        .catch(() => {});
+      const token = request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1];
+      saveScan(supabase, token, {
+        ocr_extracted_text: extracted_text.slice(0, 5000),
+        risk_score: score,
+        risk_status,
+        primary_modus: modus,
+        summary_id: stamp,
+      }).catch((err) => console.warn('scam_scans:', err?.message));
     }
 
     return NextResponse.json({

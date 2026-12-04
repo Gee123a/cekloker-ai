@@ -1,8 +1,8 @@
 'use client';
 
-import { createClient } from '@supabase/supabase-js';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { supabaseBrowser } from '../../lib/supabase-browser';
 
 const FILTERS = ['Semua', 'Nomor', 'Rekening', 'Perusahaan'];
 const rupiah = (n) => (n ? `Rp ${Number(n).toLocaleString('id-ID')}` : '-');
@@ -18,10 +18,8 @@ export default function Radar() {
 
   // Supabase Realtime hanya jadi sinyal: data tetap diambil lewat /api/radar supaya aturan tampilan server berlaku
   useEffect(() => {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (!url || !key || url.includes('placeholder')) return;
-    const supabase = createClient(url, key);
+    const supabase = supabaseBrowser();
+    if (!supabase) return;
     const channel = supabase
       .channel('radar')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'blacklist_entities' }, () => setTick((n) => n + 1))

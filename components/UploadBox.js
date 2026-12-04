@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { supabaseBrowser } from '../lib/supabase-browser';
 
 const STEPS = [
   'Membaca isi bukti',
@@ -184,9 +185,12 @@ export default function UploadBox({ withNote = false }) {
     let errorMessage = '';
 
     try {
+      // Kalau sudah login, kirim token supaya scan masuk riwayat
+      const { data: auth } = (await supabaseBrowser()?.auth.getSession()) || {};
+      const token = auth?.session?.access_token;
       const res = await fetch('/api/scan', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
         body: JSON.stringify(
           img ? { image: img, note, fileName } : { text: note, fileName: 'teks-tempel.txt' }
         ),
