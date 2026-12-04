@@ -8,7 +8,7 @@ import { applyRules } from '../../../lib/rules';
 import { saveScan } from '../../../lib/save-scan';
 import { limited } from '../../../lib/rate-limit';
 import { boostScore, isConfirmed, normalizePhone } from '../../../lib/entities';
-import { flagDb, getcontactEnabled, lookupFraud, readFlags } from '../../../lib/getcontact';
+import { flagDb, getcontactEnabled, lookupNew, readFlags } from '../../../lib/getcontact';
 
 /**
  * Retrieves Gemini API key from environment or .env.local as fallback.
@@ -255,12 +255,8 @@ export async function POST(request) {
     const phones = entities.filter((e) => e.type === 'phone').map((e) => normalizePhone(e.value)).filter(Boolean);
     const db = flagDb();
     const extFlags = await readFlags(db, phones);
-    // Hanya mesin dengan GETCONTACT_ENABLED=1 (laptop): maks. 1 lookup per scan demi kuota akun
-    const unchecked = phones.find((p) => !extFlags.some((f) => f.phone === p));
-    if (getcontactEnabled() && unchecked) {
-      const live = await lookupFraud(unchecked, undefined, db);
-      if (live?.fraudTags > 0) extFlags.push({ phone: unchecked, fraud_tags: live.fraudTags, categories: live.categories });
-    }
+    // Hanya mesin dengan GETCONTACT_ENABLED=1
+    if (getcontactEnabled()) extFlags.push(...(await lookupNew(phones, extFlags, db)));
     const rules = applyRules(`${data.extracted_text || ''}\n${userText}\n${list(ext.malicious_files).join('\n')}`);
     const score = Math.max(boostScore(aiScore, hits), rules.floor, nearHits.length ? 60 : 0);
 
