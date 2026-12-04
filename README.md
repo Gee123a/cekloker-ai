@@ -68,11 +68,15 @@ Platform ini mengintegrasikan pemindaian gambar bukti chat/poster loker mengguna
 
 ## Fitur Utama
 
-- 🔍 **AI Multimodal Vision Scanner**: Unggah tangkapan layar chat WhatsApp, Telegram, email panggilan interview, atau poster Instagram. Model AI membedah red flags, legalitas kontak, serta modus transfer uang secara instan.
-- 📡 **Radar Laporan Penipuan Terkini**: Papan peringatan real-time yang mengagregasi insiden penipuan terlapor dari masyarakat lengkap dengan modus, instansi yang dicatut, dan tingkat bahaya (*threat level*).
-- 🛡️ **Blacklist Database & Radar (`/radar`)**: Pencarian dan pemantauan nomor rekening, nomor WhatsApp, serta nama perusahaan terindikasi penipuan (*sedang dalam pengembangan*).
-- 🚨 **Sistem Aduan Publik (`/lapor`) & Laporan Email (`/hasil`)**: Fasilitas pelaporan komunitas (*sedang dalam pengembangan*) serta pengiriman salinan dokumen forensik hasil scan ke email via Purelymail SMTP.
-- ⚡ **Auto-Deploy Continuous Delivery (CI/CD)**: Integrasi GitHub Actions otomatis yang mengaudit kualitas kode, menjalankan linter, build optimasi, dan rilis zero-downtime ke server VPS.
+- 🔍 **Scanner AI** (`/scanner` → `/hasil`): unggah screenshot atau tempel teks. Gemini membaca isinya dan memberi skor risiko 0-100 beserta tanda bahaya.
+- 🧱 **Aturan tetap + blacklist**: file `.apk`, biaya tiket/travel, permintaan KTP + selfie, email gratisan yang mencatut perusahaan besar, serta kecocokan nomor/rekening/perusahaan hanya bisa **menaikkan** skor.
+- 📡 **Radar Blacklist** (`/radar`, `/radar/trail`): cari nomor, rekening, atau perusahaan. Halaman diperbarui tanpa refresh lewat Supabase Realtime.
+- 📝 **Lapor Kasus** (`/lapor`): form aduan publik, dengan screenshot bukti opsional yang disimpan di bucket privat. Laporan publik berstatus belum terverifikasi.
+- 🕘 **Riwayat** (`/riwayat`): masuk dengan Google, lalu lihat riwayat scan milik sendiri (dibatasi Row Level Security).
+- 🚨 **Darurat** (`/darurat`): langkah yang harus dilakukan jika sudah transfer atau mengirim data.
+- ✉️ **Kirim hasil ke email** lewat SMTP Purelymail.
+- 🛠️ **Admin import** (`/admin/import`): khusus admin. OCR dijalankan di server kami, lalu admin meninjau dan menandai setiap screenshot.
+- 📱 **PWA**: bisa dipasang di ponsel dan menerima screenshot lewat menu bagikan.
 
 <p align="right">(<a href="#readme-top">kembali ke atas ↑</a>)</p>
 
@@ -80,21 +84,41 @@ Platform ini mengintegrasikan pemindaian gambar bukti chat/poster loker mengguna
 
 ## Arsitektur & Teknologi Cloud
 
-Sistem dibangun dengan mematuhi prinsip arsitektur Cloud Computing modern yang memisahkan lapisan presentation, compute engine, database, dan security perimeter:
+```
+Browser ──HTTPS──▶ Nginx ──▶ Next.js (PM2, port 3080) ──▶ Google Gemini
+   │                                   │        └───────▶ Purelymail SMTP
+   │                                   ▼
+   └──────── Auth + Realtime ──▶ Supabase (PostgreSQL, Auth, Storage, Realtime)
+```
 
-### 1. Frontend & Client Layer
-* [![Next.js][nextjs-badge]][nextjs-url] **Next.js 16 (App Router)** &mdash; Fullstack React Framework dengan Server Components dan Turbopack bundler.
-* [![TailwindCSS][tailwind-badge]][tailwind-url] **Tailwind CSS v4** &mdash; Sistem utilitas styling modern, responsive, dan high-performance micro-interactions.
-* [![Lucide][lucide-badge]][lucide-url] **Lucide React** &mdash; Library ikon antarmuka yang clean dan konsisten.
+| Lapisan | Teknologi |
+| :--- | :--- |
+| Frontend + API | Next.js 16 (App Router), React 19, CSS biasa (`app/globals.css`) |
+| AI | Google Gemini (`gemini-3.1-flash-lite`) |
+| Database | Supabase PostgreSQL dengan Row Level Security |
+| Auth | Supabase Auth (login Google untuk riwayat scan, login admin) |
+| Realtime | Supabase Realtime pada `blacklist_entities` |
+| Storage | Supabase Storage, bucket privat `report-evidence` |
+| OCR admin | Python, RapidOCR (`cv-service/`) |
+| Email | Nodemailer + Purelymail SMTP |
+| Server | VPS dengan CloudPanel, Nginx, PM2, SSL Let's Encrypt |
+| CI/CD | GitHub Actions |
 
-### 2. Compute & Platform as a Service (PaaS)
-* [![CloudPanel][cloudpanel-badge]][cloudpanel-url] **CloudPanel Control Panel (Debian VPS)** &mdash; Manajemen isolasi PHP/Node engine, user privilege privilege, dan monitoring resource.
-* [![LetsEncrypt][letsencrypt-badge]][letsencrypt-url] **Let's Encrypt Free SSL** &mdash; Sertifikat enkripsi TLS/SSL otomatis via Certbot ACME.
+### API
 
-### 3. Backend as a Service (BaaS) & Intelligence Layer
-* [![Supabase][supabase-badge]][supabase-url] **Supabase Cloud (PostgreSQL 15)** &mdash; Enterprise database engine dengan extension `pgvector` dan `pg_trgm` untuk fuzzy text matching.
-* [![Gemini][gemini-badge]][gemini-url] **Google Gemini 3.1 Multimodal Vision API** &mdash; Engine analisis gambar dokumen cerdas untuk identifikasi pola manipulasi teks lowongan.
-* [![Purelymail][smtp-badge]][smtp-url] **Purelymail SMTP Gateway (`@uccca.site`)** &mdash; Layanan transactional email delivery untuk notifikasi laporan fraud terverifikasi.
+| Endpoint | Fungsi |
+| :--- | :--- |
+| `POST /api/scan` | analisis screenshot atau teks |
+| `POST /api/check` | cek cepat nomor/rekening dari teks |
+| `POST /api/report` | kirim laporan (JSON, atau multipart dengan `proof`) |
+| `GET /api/radar` | data blacklist dan laporan terbaru |
+| `GET /api/trail` | jejak laporan per perusahaan |
+| `POST /api/mail/send-result` | kirim hasil scan ke email |
+| `POST`, `PUT /api/admin/import` | baca dan simpan screenshot (admin) |
+
+### CI/CD
+
+Push ke `main` menjalankan type check dan build. Jika berhasil, GitHub Actions masuk ke server lewat SSH, mengambil kode terbaru, build ulang, lalu menjalankan ulang aplikasi dengan PM2 (ada jeda singkat saat restart).
 
 <p align="right">(<a href="#readme-top">kembali ke atas ↑</a>)</p>
 
@@ -102,20 +126,17 @@ Sistem dibangun dengan mematuhi prinsip arsitektur Cloud Computing modern yang m
 
 ## Status Fitur & Roadmap
 
-Sesuai dengan matriks capaian asesmen perkuliahan **AFL 2 (Pertemuan 10)** dan target rilis **ALP (Pertemuan 14)**:
-
-| Modul / Fitur | Deskripsi Teknis | Status | Target Milestone |
-| :--- | :--- | :---: | :---: |
-| **Arsitektur Cloud & Domain** | Setup DNS Subdomain `cekloker.uccca.site`, VPS Nginx Proxy, Let's Encrypt SSL | <span style="color:#22c55e">**✅ Selesai**</span> | AFL 2 |
-| **Database & Security Schema** | Migrasi PostgreSQL Supabase, RLS policies, indexing tabel audit penipuan | <span style="color:#22c55e">**✅ Selesai**</span> | AFL 2 |
-| **Automated CI/CD Pipeline** | GitHub Actions build verification, Turbopack bundle check, auto-deploy SSH | <span style="color:#22c55e">**✅ Selesai**</span> | AFL 2 |
-| **Vision Scanner Gemini API** | Integrasi multimodal `gemini-3.1-flash-lite` (`POST /api/scan`) untuk OCR & deteksi red flags di `/hasil` | <span style="color:#22c55e">**✅ Selesai**</span> | Sprint 2 |
-| **Pengiriman Docket Email (SMTP)** | Gateway SMTP Purelymail `cekloker@uccca.site` untuk kirim hasil analisis scan ke email user | <span style="color:#22c55e">**✅ Selesai**</span> | Sprint 2 |
-| **Portal & Antarmuka Responsif** | Halaman Beranda, Scanner, & Hasil sudah jalan; halaman `/radar` dan `/lapor` masih dalam pengembangan | <span style="color:#f59e0b">**🚧 Sebagian**</span> | AFL 2 / Sprint 2 |
-| **Papan Pantau Radar Publik** | Feed live laporan penipuan (`/radar`), filter kategori, badge tingkat keparahan risiko (*in progress*) | <span style="color:#f59e0b">**🚧 Sebagian**</span> | AFL 2 / Sprint 2 |
-| **Pusat Laporan Mandiri** | Form pelaporan penipuan publik (`/lapor` -> `POST /api/report`) (*in progress*) | <span style="color:#f59e0b">**🚧 Sebagian**</span> | Sprint 2 |
-| **Crosscheck Entitas ke Blacklist** | Pencocokan otomatis nomor WA & rekening hasil OCR `/api/scan` ke tabel `blacklist_entities` | <span style="color:#94a3b8">**⏳ Roadmap**</span> | ALP (Minggu 14) |
-| **Vector Similarity Matching** | Pencocokan semantik modus penipuan berulang menggunakan `pgvector` | <span style="color:#94a3b8">**⏳ Roadmap**</span> | ALP (Minggu 14) |
+| Fitur | Status |
+| :--- | :---: |
+| Scanner AI, aturan tetap, cek blacklist | ✅ |
+| Radar + Realtime | ✅ |
+| Lapor kasus + bukti di Supabase Storage | ✅ |
+| Email hasil scan, halaman darurat, admin import, PWA | ✅ |
+| Domain, SSL, CI/CD | ✅ |
+| Login Google dan riwayat scan | ✅ |
+| Link verifikasi email untuk laporan publik | ⏳ Rencana |
+| Menjalankan test otomatis di pipeline | ⏳ Rencana |
+| Pencocokan modus dengan `pgvector` | ⏳ Rencana |
 
 <p align="right">(<a href="#readme-top">kembali ke atas ↑</a>)</p>
 
@@ -123,53 +144,40 @@ Sesuai dengan matriks capaian asesmen perkuliahan **AFL 2 (Pertemuan 10)** dan t
 
 ## Panduan Instalasi Lokal
 
-Ikuti langkah-langkah berikut untuk menjalankan CekLoker.ai di lingkungan komputer lokal Anda:
+**Prasyarat:** Node.js 20 atau lebih baru, npm, Git. Python 3 hanya untuk admin import.
 
-### Prasyarat
-- **Node.js**: Versi `20.x` LTS atau lebih baru
-- **NPM**: Versi `10.x` atau yarn/pnpm
-- **Git**: Terpasang di terminal
+```bash
+git clone https://github.com/Gee123a/cekloker-ai.git
+cd cekloker-ai
+npm install
+cp .env.example .env.local
+```
 
-### Langkah Instalasi
-1. **Clone repositori:**
-   ```bash
-   git clone https://github.com/Gee123a/cekloker-ai.git
-   cd cekloker-ai
-   ```
+Isi `.env.local`: kunci Supabase, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.1-flash-lite`, dan data SMTP. Jangan commit file ini.
 
-2. **Pasang seluruh dependensi:**
-   ```bash
-   npm install
-   ```
+Siapkan database di Supabase SQL Editor, berurutan:
 
-3. **Konfigurasi Environment Variables:**
-   Salin berkas contoh konfigurasi:
-   ```bash
-   cp .env.example .env.local
-   ```
-   Lengkapi variabel environment berikut di `.env.local`:
-   ```env
-   # Supabase Configuration
-   NEXT_PUBLIC_SUPABASE_URL=https://dlecyxmslcsdcxkdcjlj.supabase.co
-   NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_publishable_key
-   SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
+1. Semua file di `supabase/migrations/`, sesuai urutan nama
+2. `supabase/seed.sql`
 
-   # Google AI Studio / Gemini Multimodal API
-   GEMINI_API_KEY=your_gemini_api_key
-   GEMINI_MODEL=gemini-3.1-flash-lite
+Jalankan aplikasi, lalu buka `http://localhost:3000`:
 
-   # SMTP Transactional Mailer
-   SMTP_HOST=mailserver.purelymail.com
-   SMTP_PORT=587
-   SMTP_USER=cekloker@uccca.site
-   SMTP_PASS=your_purelymail_password
-   ```
+```bash
+npm run dev
+```
 
-4. **Jalankan server pengembangan lokal:**
-   ```bash
-   npm run dev
-   ```
-   Buka peramban dan akses alamat: `http://localhost:3000`
+Menjalankan test:
+
+```bash
+node --test tests/*.test.mjs
+```
+
+OCR untuk admin import (opsional):
+
+```bash
+python3 -m venv cv-service/.venv
+cv-service/.venv/bin/pip install -r cv-service/requirements.txt
+```
 
 <p align="right">(<a href="#readme-top">kembali ke atas ↑</a>)</p>
 
@@ -177,12 +185,17 @@ Ikuti langkah-langkah berikut untuk menjalankan CekLoker.ai di lingkungan komput
 
 ## Skema Database & Keamanan
 
-Data disimpan dalam PostgreSQL cluster terkelola pada **Supabase** dengan enkripsi *data-at-rest* dan proteksi *Row Level Security (RLS)*:
+| Tabel / bucket | Isi |
+| :--- | :--- |
+| `blacklist_entities` | nomor, rekening, dan nama perusahaan yang dilaporkan |
+| `fraud_reports` | laporan korban dan publik beserta status verifikasi |
+| `scam_scans` | teks hasil baca dan skor setiap scan; ditautkan ke akun bila pengguna login |
+| `police_case_studies` | studi kasus dari polisi dan media, dengan tautan sumber |
+| `imported_messages` | teks screenshot yang ditinjau admin (hanya service role) |
+| `profiles` | profil pengguna Supabase Auth |
+| `report-evidence` (Storage) | screenshot bukti laporan, privat |
 
-- `scam_scans`: Menyimpan log analisis AI, probabilitas penipuan (0-100%), ringkasan indikator bahaya, dan metadata gambar.
-- `fraud_reports`: Menyimpan arsip laporan yang dikirimkan oleh publik beserta status verifikasi kurator.
-- `blacklist_entities`: Tabel lookup terindeks yang menampung ribuan nomor rekening, e-wallet, domain scam, dan nomor telepon penipu berulang.
-- `police_case_studies`: Basis pengetahuan kasus penipuan riil dari putusan hukum dan kepolisian untuk perbandingan analisis pola.
+Pengamanan: Row Level Security, rate limit pada endpoint scan, cek, dan lapor, pemeriksaan isi file gambar (maks. 5 MB), serta cek role admin di server.
 
 <p align="right">(<a href="#readme-top">kembali ke atas ↑</a>)</p>
 
@@ -270,15 +283,7 @@ Proyek ini didistribusikan di bawah lisensi terbuka **MIT License**. Lihat berka
 [cloudpanel-url]: https://www.cloudpanel.io/
 
 [nextjs-badge]: https://img.shields.io/badge/Next.js_16-000000?style=flat-square&logo=nextdotjs&logoColor=white
-[tailwind-badge]: https://img.shields.io/badge/Tailwind_CSS_v4-38B2AC?style=flat-square&logo=tailwind-css&logoColor=white
-[tailwind-url]: https://tailwindcss.com/
-[lucide-badge]: https://img.shields.io/badge/Lucide_Icons-F56565?style=flat-square&logo=feather&logoColor=white
-[lucide-url]: https://lucide.dev/
 [cloudpanel-badge]: https://img.shields.io/badge/CloudPanel_Host-2563EB?style=flat-square&logo=serverfault&logoColor=white
-[nginx-badge]: https://img.shields.io/badge/Nginx_Proxy-009639?style=flat-square&logo=nginx&logoColor=white
-[nginx-url]: https://nginx.org/
-[pm2-badge]: https://img.shields.io/badge/PM2_Cluster-2B037A?style=flat-square&logo=pm2&logoColor=white
-[pm2-url]: https://pm2.keymetrics.io/
 [letsencrypt-badge]: https://img.shields.io/badge/Let's_Encrypt-003A70?style=flat-square&logo=letsencrypt&logoColor=white
 [letsencrypt-url]: https://letsencrypt.org/
 [supabase-badge]: https://img.shields.io/badge/Supabase_Cloud-3ECF8E?style=flat-square&logo=supabase&logoColor=white
