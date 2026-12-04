@@ -13,8 +13,6 @@ module.exports = {
         PORT: 3080,
         SMTP_HOST: 'mailserver.purelymail.com',
         SMTP_PORT: '587',
-        SMTP_USER: 'cekloker@uccca.site',
-        SMTP_PASS: 'passwordceklokerini@@',
         GEMINI_MODEL: 'gemini-3.1-flash-lite'
       }
     }

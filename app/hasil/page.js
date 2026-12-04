@@ -2,9 +2,8 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { CountUp, Bar } from '../../components/Fx';
+import { CountUp, Bar, Reveal } from '../../components/Fx';
 import { normalizePhone } from '../../lib/entities';
-import { Circled } from '../../components/Ink';
 
 const DEFAULT_RESULT = {
   scanId: '#0001',
@@ -13,8 +12,8 @@ const DEFAULT_RESULT = {
   modus: 'Tugas review e-commerce',
   engine: 'Hybrid Radar Matcher (550 Kasus Empiris)',
   rows: [
-    ['Nomor WA', '0821-1758-183', 'Tercatat di Blacklist', true, '/radar'],
-    ['Rekening', 'Mandiri - 883056365 a.n. Pribadi', 'Cocok REP-0044', true, '/radar'],
+    ['Nomor WA', '0821-1758-183', 'Sudah dilaporkan', true, '/radar'],
+    ['Rekening', 'Mandiri - 883056365 a.n. Pribadi', 'Sudah dilaporkan', true, '/radar'],
     ['Perusahaan', 'PT Samudera Logistik Indo', '51 laporan terkait', true, '/radar'],
     ['Data diminta', 'Foto KTP + deposit / file .APK', 'Bahaya Tinggi', true, null],
   ],
@@ -145,7 +144,7 @@ export default function Hasil() {
         setSentEmail(cleanEmail);
         setToast({
           type: 'success',
-          message: `Hasil terkirim ke ${cleanEmail}.`,
+          message: `Laporan forensik berhasil dikirim ke ${cleanEmail}!`,
         });
       } else {
         const msg = data?.error || 'Gagal mengirim email hasil pemeriksaan.';
@@ -167,123 +166,212 @@ export default function Hasil() {
     }
   };
 
-  const score = Number(res.score) || 0;
-  const tone = score >= 70 ? 'r' : score >= 40 ? 'a' : 'g';
-  const isDemo = !realRows && res.scanId === DEFAULT_RESULT.scanId;
-  const rows = res.rows || DEFAULT_RESULT.rows;
-  const flags = res.flags || DEFAULT_RESULT.flags;
-
   return (
     <section className="w sec">
-      <h1 className="ttl">Hasil pemeriksaan {res.scanId || '#0001'}</h1>
-      <p className="mu sm">{res.engine || 'AI Vision dan Radar Blacklist'}</p>
-      {isDemo && (
-        <p className="demo-note">Ini contoh hasil. <Link href="/scanner" className="lnk">Periksa loker kamu sendiri</Link></p>
-      )}
+      <div className="chips">
+        <span className="tag">Hasil {res.scanId || '#0001'}</span>
+        <span className="tag w2">{res.engine || 'Terhubung ke AI Vision & Radar'}</span>
+      </div>
 
-      <div className="verdict-grid mt">
-        <div className={`card verdict-card tone-${tone}`}>
-          <h2 className="h2" style={{ marginBottom: 4 }}>Skor risiko penipuan</h2>
-          <Circled><span className="big"><CountUp to={score} suffix="%" /></span></Circled>
-          <Bar value={score} tone={tone} />
-          <div className="scale mu sm"><span>Aman</span><span>Waspada</span><span>Bahaya</span></div>
-          <span className="stamp">{res.stamp}</span>
-          <p className="modus-line"><span className="mu">Mirip modus </span><b>{res.modus}</b></p>
+      <div className="split s11 mb">
+        <div className="card">
+          <div className="m mu sm">SKOR RISIKO PENIPUAN</div>
+          <div className="big red"><CountUp to={res.score} suffix="%" /></div>
+          <Bar value={res.score} />
+          <div className="mt"><span className="stamp pop">{res.stamp}</span></div>
         </div>
-        <figure className="card">
-          <figcaption><b>Bukti yang kamu unggah</b></figcaption>
+        <div className="card">
+          <b>Bukti yang kamu unggah</b>
           <div className="hatch">
-            {img ? <img src={img} alt="Screenshot yang diunggah" className="prev" /> : <span className="mu sm">{res.scanId !== DEFAULT_RESULT.scanId ? 'Diperiksa dari teks yang ditempel' : 'Contoh: screenshot_chat.png'}</span>}
+            {img ? <img src={img} alt="Screenshot yang diunggah" className="prev" /> : <span className="tag w2">{res.scanId !== DEFAULT_RESULT.scanId ? 'Dicek dari teks yang ditempel' : 'Contoh: screenshot_chat.png'}</span>}
           </div>
-        </figure>
-      </div>
-
-      <div className="card mb">
-        <h2 className="h2">Yang kami temukan</h2>
-        <div className="sc">
-          <table className="tbl">
-            <thead><tr><th>Jenis</th><th>Isi</th><th>Radar</th></tr></thead>
-            <tbody>
-              {rows.length > 0 ? (
-                rows.map(([j, v, t, red, href], idx) => (
-                  <tr key={`${j}-${idx}`} className="ro">
-                    <td>{j}</td>
-                    <td>
-                      <span className="m">{red ? <mark className="hl">{v}</mark> : v}</span>
-                      {externalLinks(j, v).map(([label, url]) => (
-                        <a key={label} href={url} target="_blank" rel="noopener noreferrer" className="sm lnk" style={{ display: 'inline-block', marginLeft: 12 }}>
-                          {label} ↗
-                        </a>
-                      ))}
-                    </td>
-                    <td>{href ? <Link href={href} className="tag r">{t}</Link> : <span className={`tag ${red ? 'r' : ''}`}>{t}</span>}</td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={3} className="mu">Tidak ada nomor, rekening, atau perusahaan mencurigakan di bukti ini.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+          <span className="mu">Mirip modus: </span><b>{res.modus}</b>
         </div>
       </div>
+
+      <Reveal>
+        <div className="card mb">
+          <h2 className="h2">Data yang ditemukan</h2>
+          <div className="sc">
+            <table className="tbl">
+              <thead><tr><th>Jenis</th><th>Isi</th><th>Hasil cek</th></tr></thead>
+              <tbody>
+                {(res.rows || DEFAULT_RESULT.rows).length > 0 ? (
+                  (res.rows || DEFAULT_RESULT.rows).map(([j, v, t, red, href], idx) => (
+                    <tr key={`${j}-${idx}`} className="ro">
+                      <td>{j}</td>
+                      <td className="m">
+                        {v}
+                        {externalLinks(j, v).map(([label, url]) => (
+                          <a key={label} href={url} target="_blank" rel="noopener noreferrer" className="sm" style={{ display: 'inline-block', marginLeft: 10, color: 'var(--blue)' }}>
+                            {label} ↗
+                          </a>
+                        ))}
+                      </td>
+                      <td>{href ? <Link href={href} className="tag r">{t}</Link> : <span className={`tag ${red ? 'r' : ''}`}>{t}</span>}</td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={3} className="mu">Tidak ada entitas mencurigakan yang terdeteksi.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p className="mu sm" style={{ marginBottom: 0 }}>“Belum ada laporan” bukan berarti aman. Tetap verifikasi lewat kanal resmi.</p>
+        </div>
+      </Reveal>
 
       <div className="split s11">
-        <div className="card">
-          <h2 className="h2">Tanda bahaya ({flags.length})</h2>
-          {flags.length > 0 ? (
-            <ul className="flags">
-              {flags.map(([a, b], i) => (<li key={`${a}-${i}`}><b>{a}</b> {b}</li>))}
-            </ul>
+        <Reveal>
+          <div className="card">
+            <h2 className="h2">Tanda bahaya ({(res.flags || DEFAULT_RESULT.flags).length})</h2>
+            <div className="lst">
+              {(res.flags || DEFAULT_RESULT.flags).length > 0 ? (
+                (res.flags || DEFAULT_RESULT.flags).map(([a, b], i) => (
+                  <div className="rw" key={`${a}-${i}`}><span className="nm r">{i + 1}</span><span><b>{a}</b> {b}</span></div>
+                ))
+              ) : (
+                <p className="mu" style={{ margin: 0 }}>Tidak ditemukan tanda bahaya pada bukti ini.</p>
+              )}
+            </div>
+          </div>
+        </Reveal>
+        <Reveal delay={120}>
+          <div className="card tint">
+            <h2 className="h2">Yang sebaiknya kamu lakukan</h2>
+            <p style={{ fontSize: 18, marginBottom: 20 }}>{res.recommendation || DEFAULT_RESULT.recommendation}</p>
+            <div className="chips" style={{ marginBottom: 0 }}>
+              <Link href="/lapor" className="btn r" onClick={prefillReport}>Laporkan Entitas Ini</Link>
+              <Link href="/darurat?kasus=transfer" className="btn k" onClick={saveEmergency}>Saya sudah transfer</Link>
+              <Link href="/darurat?kasus=data" className="btn k" onClick={saveEmergency}>Saya sudah kirim KTP</Link>
+              <Link href="/scanner" className="btn k">Cek loker lain</Link>
+            </div>
+          </div>
+        </Reveal>
+      </div>
+
+      {/* Interactive 'Kirim Hasil Pemeriksaan ke Email' Card */}
+      <Reveal delay={180}>
+        <div className="card mt" style={{ border: '1px solid #C9D8F8', background: '#F8FAFF' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6 }}>
+            <span style={{ fontSize: 26 }}>✉️</span>
+            <div>
+              <h2 className="h2" style={{ margin: 0, fontSize: 20 }}>Kirim Hasil Pemeriksaan ke Email</h2>
+              <p className="mu sm" style={{ margin: '4px 0 0' }}>
+                Simpan salinan berkas forensik ini sebagai arsip bukti resmi atau teruskan ke teman dan keluarga.
+              </p>
+            </div>
+          </div>
+
+          {sentSuccess ? (
+            <div
+              style={{
+                background: '#E6F6EC',
+                border: '1px solid #A6E3B8',
+                borderRadius: 10,
+                padding: '16px 20px',
+                marginTop: 18,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 16,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div>
+                <b style={{ color: '#166534', display: 'block', fontSize: 15 }}>
+                  ✓ Hasil pemeriksaan berhasil dikirim!
+                </b>
+                <span className="sm" style={{ color: '#276749' }}>
+                  Dokumen laporan docket telah dikirimkan ke <b>{sentEmail}</b>. Silakan periksa kotak masuk atau spam email Anda.
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn k"
+                style={{ padding: '8px 16px', fontSize: 13 }}
+                onClick={() => {
+                  setSentSuccess(false);
+                  setEmail('');
+                }}
+              >
+                Kirim ke email lain
+              </button>
+            </div>
           ) : (
-            <p className="mu">Tidak ada tanda bahaya di bukti ini. Tetap verifikasi lewat kanal resmi perusahaan.</p>
+            <form onSubmit={handleSendEmail} style={{ marginTop: 18 }}>
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                <div style={{ flex: '1 1 300px' }}>
+                  <input
+                    type="email"
+                    required
+                    className="in"
+                    placeholder="Masukkan alamat email Anda (contoh: nama@gmail.com)"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (errorMsg) setErrorMsg('');
+                    }}
+                    disabled={sending}
+                  />
+                  {errorMsg && <p className="err" style={{ marginTop: 6 }}>{errorMsg}</p>}
+                </div>
+                <button
+                  type="submit"
+                  className="btn"
+                  disabled={sending || !email.trim()}
+                  style={{
+                    padding: '13px 24px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    opacity: sending || !email.trim() ? 0.75 : 1,
+                  }}
+                >
+                  {sending ? (
+                    <>
+                      <div className="spin" style={{ width: 16, height: 16, borderWidth: 2 }} />
+                      <span>Mengirim...</span>
+                    </>
+                  ) : (
+                    <span>Kirim Hasil ke Email</span>
+                  )}
+                </button>
+              </div>
+            </form>
           )}
         </div>
-        <div className="card tint">
-          <h2 className="h2">Yang sebaiknya kamu lakukan</h2>
-          <p style={{ fontSize: 18, marginBottom: 20 }}>{res.recommendation || DEFAULT_RESULT.recommendation}</p>
-          <div className="chips" style={{ marginBottom: 0 }}>
-            <Link href="/lapor" className="btn r" onClick={prefillReport}>Laporkan entitas ini</Link>
-            <Link href="/darurat?kasus=transfer" className="btn k" onClick={saveEmergency}>Saya sudah transfer</Link>
-            <Link href="/darurat?kasus=data" className="btn k" onClick={saveEmergency}>Saya sudah kirim KTP</Link>
-            <Link href="/scanner" className="btn k">Cek loker lain</Link>
-          </div>
+      </Reveal>
+
+      {/* Floating Toast Notification */}
+      {toast && (
+        <div
+          role="status"
+          style={{
+            position: 'fixed',
+            bottom: 24,
+            right: 24,
+            zIndex: 99,
+            background: toast.type === 'error' ? '#B42318' : '#166534',
+            color: '#fff',
+            padding: '12px 20px',
+            borderRadius: 10,
+            boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            fontSize: 15,
+            fontWeight: 600,
+            animation: 'up .3s ease-out',
+            maxWidth: 'min(90vw, 440px)',
+          }}
+        >
+          <span style={{ fontSize: 18 }}>{toast.type === 'error' ? '⚠️' : '✅'}</span>
+          <span>{toast.message}</span>
         </div>
-      </div>
-
-      <div className="card mt">
-        <h2 className="h2" style={{ marginBottom: 4 }}>Kirim hasil ke email</h2>
-        <p className="mu sm">Simpan salinannya sebagai bukti, atau teruskan ke teman dan keluarga.</p>
-        {sentSuccess ? (
-          <div className="sent" role="status">
-            <span>Hasil terkirim ke <b>{sentEmail}</b>. Cek kotak masuk atau folder spam.</span>
-            <button type="button" className="btn k" onClick={() => { setSentSuccess(false); setEmail(''); }}>Kirim ke email lain</button>
-          </div>
-        ) : (
-          <form onSubmit={handleSendEmail} style={{ marginTop: 16, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-            <div style={{ flex: '1 1 300px' }}>
-              <label className="lbl" htmlFor="email" style={{ position: 'absolute', left: -9999 }}>Alamat email</label>
-              <input
-                id="email"
-                type="email"
-                required
-                className="in"
-                placeholder="nama@gmail.com"
-                value={email}
-                onChange={(e) => { setEmail(e.target.value); if (errorMsg) setErrorMsg(''); }}
-                disabled={sending}
-              />
-              {errorMsg && <p className="err" style={{ marginTop: 6 }}>{errorMsg}</p>}
-            </div>
-            <button type="submit" className="btn" disabled={sending || !email.trim()}>
-              {sending ? 'Mengirim…' : 'Kirim hasil'}
-            </button>
-          </form>
-        )}
-      </div>
-
-      {toast && <div role="status" className={`toast ${toast.type}`}>{toast.message}</div>}
+      )}
     </section>
   );
 }

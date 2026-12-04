@@ -284,19 +284,18 @@ export default function UploadBox({ withNote = false }) {
           </>
         ) : (
           <>
-            <h2 className="h2" style={{ margin: 0 }}>
+            <div className="h2" style={{ margin: 0 }}>
               Tarik screenshot ke sini
-            </h2>
+            </div>
             <button type="button" className="btn l" onClick={pick}>
-              Pilih screenshot
+              Pilih Screenshot
             </button>
             <div className="mu sm">
               atau tempel dengan Ctrl+V ·{' '}
               <Link
                 href="/hasil"
                 onClick={(e) => e.stopPropagation()}
-                className="lnk"
-                style={{ fontWeight: 700 }}
+                style={{ color: 'var(--blue)', fontWeight: 600 }}
               >
                 Lihat contoh hasil
               </Link>
@@ -322,7 +321,7 @@ export default function UploadBox({ withNote = false }) {
           maxLength={5000}
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          placeholder="Contoh: chat dari WA 0821-1758-183, diminta transfer ke Mandiri 883056365"
+          placeholder="Contoh: dikirim lewat WhatsApp 08211758183, diminta transfer Mandiri 883056365"
         />
       </div>
 
@@ -370,7 +369,7 @@ export default function UploadBox({ withNote = false }) {
 
       {(img || note.trim()) && (
         <button type="button" className="btn l full" onClick={analyze}>
-          Periksa sekarang
+          Analisis Sekarang
         </button>
       )}
 
@@ -378,7 +377,7 @@ export default function UploadBox({ withNote = false }) {
         <div className="ov" role="dialog" aria-label="Sedang menganalisis">
           <div className="card ovc">
             <div className="spin" />
-            <h3 style={{ fontSize: 20 }}>Membaca buktimu…</h3>
+            <h3 style={{ fontSize: 20 }}>Menganalisis dengan AI…</h3>
             {STEPS.map((s, i) => (
               <div
                 key={s}
